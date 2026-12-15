@@ -6,7 +6,7 @@ resolver = "3"
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/BrandonG2001/brainforge"
+repository = "https://github.com/Grubester2001/brainforge"
 authors = ["Brandon Graeber"]
 
 [workspace.lints.rust]

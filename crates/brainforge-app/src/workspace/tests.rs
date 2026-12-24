@@ -875,18 +875,33 @@ fn graph_tab(workspace: &Workspace) -> &GraphView {
     }
 }
 
-/// Run frames until the graph's layout has come to rest.
+/// Step frames until the graph's layout has come to rest.
+///
+/// A moving layout asks for a repaint after every step, so `Harness::run` (which waits
+/// for repaints to stop) would give up on a slow machine; graph tests step one frame at
+/// a time instead until the layout has settled.
 fn settle(harness: &mut Harness<'_, Workspace>, graph: impl Fn(&Workspace) -> &GraphView) {
-    for _ in 0..500 {
-        harness.run();
+    for _ in 0..1000 {
+        harness.step();
         if graph(harness.state()).rested() {
-            // One more frame draws the final positions.
+            // One more frame draws the final positions; nothing moves any more.
             harness.run();
             return;
         }
         std::thread::sleep(Duration::from_millis(5));
     }
     panic!("the graph layout never settled");
+}
+
+/// Run a command that starts a graph layout and step until it has settled.
+fn run_graph(
+    harness: &mut Harness<'_, Workspace>,
+    command: Command,
+    graph: impl Fn(&Workspace) -> &GraphView,
+) {
+    let ctx = harness.ctx.clone();
+    harness.state_mut().execute(&ctx, command, &|_| {});
+    settle(harness, graph);
 }
 
 /// Click the primary button at a screen position.
@@ -904,8 +919,7 @@ fn graph_tab_shows_the_vault_and_opens_clicked_notes_beside_it() {
     let fixture = fixture();
     let mut harness = harness(&fixture, FakeClipboard::default());
 
-    run(&mut harness, Command::OpenGraph);
-    settle(&mut harness, graph_tab);
+    run_graph(&mut harness, Command::OpenGraph, graph_tab);
     let mut keys = graph_tab(harness.state()).node_keys();
     keys.sort_unstable();
     assert_eq!(keys, ["Home.md", "Other.md"]);
@@ -925,8 +939,7 @@ fn graph_tab_shows_the_vault_and_opens_clicked_notes_beside_it() {
 fn dragging_a_node_moves_it_and_settings_change_the_graph() {
     let fixture = fixture();
     let mut harness = harness(&fixture, FakeClipboard::default());
-    run(&mut harness, Command::OpenGraph);
-    settle(&mut harness, graph_tab);
+    run_graph(&mut harness, Command::OpenGraph, graph_tab);
 
     let home = graph_tab(harness.state())
         .node_screen_pos("Home.md")
@@ -942,7 +955,8 @@ fn dragging_a_node_moves_it_and_settings_change_the_graph() {
         .node_screen_pos("Home.md")
         .unwrap();
     harness.drop_at(target);
-    harness.run();
+    // Letting go warms the layout up again.
+    settle(&mut harness, graph_tab);
     assert!((dragged - target).length() < 1.0, "node at {dragged:?}");
 
     harness.get_by_label("Graph settings").click();
@@ -960,7 +974,7 @@ fn dragging_a_node_moves_it_and_settings_change_the_graph() {
     filter.focus();
     filter.type_text("file:Home");
     for _ in 0..200 {
-        harness.run();
+        harness.step();
         if graph_tab(harness.state()).node_keys() == ["Home.md", "?missing"] {
             return;
         }
@@ -979,8 +993,9 @@ fn local_graph_follows_the_active_note() {
     let mut harness = harness(&fixture, FakeClipboard::default());
     open(&mut harness, "Home.md");
 
-    run(&mut harness, Command::ShowLocalGraph);
-    settle(&mut harness, |workspace| &workspace.local_graph);
+    run_graph(&mut harness, Command::ShowLocalGraph, |workspace| {
+        &workspace.local_graph
+    });
     let mut near: Vec<String> = harness
         .state()
         .local_graph
@@ -989,7 +1004,10 @@ fn local_graph_follows_the_active_note() {
         .map(str::to_owned)
         .collect();
     near.sort_unstable();
-    open(&mut harness, "Far.md");
+    let ctx = harness.ctx.clone();
+    harness
+        .state_mut()
+        .open_path(&ctx, &path("Far.md"), OpenIn::Current);
     settle(&mut harness, |workspace| &workspace.local_graph);
     let mut far = harness.state().local_graph.node_keys();
     far.sort_unstable();
@@ -1004,12 +1022,12 @@ fn graph_tabs_are_restored_with_the_layout() {
     let fixture = fixture();
     {
         let mut harness = harness(&fixture, FakeClipboard::default());
-        run(&mut harness, Command::OpenGraph);
+        run_graph(&mut harness, Command::OpenGraph, graph_tab);
         harness.state_mut().close();
     }
 
     let mut harness = harness(&fixture, FakeClipboard::default());
-    harness.run();
+    settle(&mut harness, graph_tab);
 
     graph_tab(harness.state());
     harness.get_by_role_and_label(Role::Image, "Graph view");

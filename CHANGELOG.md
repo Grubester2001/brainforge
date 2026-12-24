@@ -20,6 +20,11 @@ All notable changes to BrainForge are recorded here. The format follows
     Markdown links to wikilinks and Zettelkasten ID links, with a preview. Code and
     frontmatter are left alone, notes are converted in parallel, and old texts are kept
     as file recovery snapshots.
+  - Bases (database views): `.base` files as tables of files filtered and sorted by
+    properties, with Obsidian's filter groups, an expression language (file, note and
+    formula properties, methods, comparisons, arithmetic, `today()`), formulas, display
+    names and multiple views. Header sorting, row links, in-place YAML editing and a
+    "Create new base" command. Rows are computed in parallel (~4 ms for 10,000 notes).
   - `Vault::wikilink_path`: the path part of a wikilink in the vault's link format.
   - egui's monochrome emoji font is now bundled, so emoji also render in the editor.
 - Core modules, part one (Phase 7a). Each can be turned off in Settings > Core modules;

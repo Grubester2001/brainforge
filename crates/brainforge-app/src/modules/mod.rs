@@ -1,6 +1,6 @@
 //! Core feature modules (daily and periodic notes, templates, unique notes, random
-//! note, word count, slash commands, note composer, file recovery, format converter),
-//! each of which can be turned off.
+//! note, word count, slash commands, note composer, file recovery, format converter,
+//! bases), each of which can be turned off.
 //!
 //! Module settings belong to the vault and live in `.brainforge/modules.toml`. A vault
 //! without that file starts from Obsidian's settings for the same features
@@ -46,11 +46,13 @@ pub enum Module {
     FileRecovery,
     /// Rewrite notes from other apps' Markdown into Obsidian's.
     FormatConverter,
+    /// Database views: `.base` files shown as tables of notes.
+    Bases,
 }
 
 impl Module {
     /// Every module, in settings order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::DailyNotes,
         Self::PeriodicNotes,
         Self::Templates,
@@ -61,6 +63,7 @@ impl Module {
         Self::NoteComposer,
         Self::FileRecovery,
         Self::FormatConverter,
+        Self::Bases,
     ];
 
     /// Name shown in settings.
@@ -76,6 +79,7 @@ impl Module {
             Self::NoteComposer => "Note composer",
             Self::FileRecovery => "File recovery",
             Self::FormatConverter => "Format converter",
+            Self::Bases => "Bases (database views)",
         }
     }
 
@@ -91,6 +95,7 @@ impl Module {
             Self::NoteComposer => Some("note-composer"),
             Self::FileRecovery => Some("file-recovery"),
             Self::FormatConverter => Some("markdown-importer"),
+            Self::Bases => Some("bases"),
             Self::PeriodicNotes => None,
         }
     }
@@ -110,6 +115,7 @@ impl Module {
             Command::MergeNote | Command::ExtractSelection => Some(Self::NoteComposer),
             Command::FileRecovery => Some(Self::FileRecovery),
             Command::FormatConverter => Some(Self::FormatConverter),
+            Command::NewBase => Some(Self::Bases),
             _ => None,
         }
     }
@@ -323,6 +329,8 @@ pub struct ModuleSettings {
     pub file_recovery: FileRecovery,
     /// Format converter.
     pub format_converter: Toggle,
+    /// Bases.
+    pub bases: Toggle,
 }
 
 impl Default for ModuleSettings {
@@ -338,6 +346,7 @@ impl Default for ModuleSettings {
             note_composer: Toggle::ON,
             file_recovery: FileRecovery::default(),
             format_converter: Toggle::OFF,
+            bases: Toggle::ON,
         }
     }
 }
@@ -432,6 +441,7 @@ impl ModuleSettings {
             Module::NoteComposer => self.note_composer.enabled,
             Module::FileRecovery => self.file_recovery.enabled,
             Module::FormatConverter => self.format_converter.enabled,
+            Module::Bases => self.bases.enabled,
         }
     }
 
@@ -453,6 +463,7 @@ impl ModuleSettings {
             Module::NoteComposer => &mut self.note_composer.enabled,
             Module::FileRecovery => &mut self.file_recovery.enabled,
             Module::FormatConverter => &mut self.format_converter.enabled,
+            Module::Bases => &mut self.bases.enabled,
         }
     }
 

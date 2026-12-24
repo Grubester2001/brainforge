@@ -5,6 +5,7 @@
 
 pub mod app;
 pub mod attachments;
+pub mod bases;
 pub mod commands;
 pub mod config;
 pub mod diagrams;

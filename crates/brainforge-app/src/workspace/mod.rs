@@ -8,6 +8,7 @@
 //! One shared document holds each open note's text, shared by every tab showing it;
 //! each tab has its own cursor, scroll position and history.
 
+mod bases;
 mod bookmarks;
 mod converter;
 mod doc;
@@ -38,6 +39,7 @@ use egui::{
     Rect, RichText, Role, ScrollArea, TextEdit, Ui, ViewportBuilder, ViewportId, WidgetInfo, vec2,
 };
 
+use self::bases::{BaseAction, BaseView};
 use self::bookmarks::Bookmarks;
 use self::converter::Converter;
 use self::doc::NoteDoc;
@@ -380,7 +382,10 @@ impl Workspace {
             .flat_map(|pane| &pane.tabs)
             .any(|tab| match &tab.content {
                 TabContent::Note(view) => editor_id(view.editor.view()) == focused,
-                TabContent::Empty | TabContent::File(_) | TabContent::Graph(_) => false,
+                TabContent::Empty
+                | TabContent::File(_)
+                | TabContent::Graph(_)
+                | TabContent::Base(_) => false,
             })
     }
 
@@ -766,6 +771,10 @@ impl Workspace {
     }
 
     fn content_for(&mut self, ctx: &Context, tab_id: u64, path: &VaultPath) -> Result<TabContent> {
+        if self.modules.bases.enabled && path.extension() == Some("base") {
+            let source = self.vault.read_text(path)?;
+            return Ok(TabContent::Base(Box::new(BaseView::new(source))));
+        }
         if !path.is_markdown() {
             return Ok(TabContent::File(FileView::open(
                 ctx,
@@ -1603,6 +1612,13 @@ impl Workspace {
                 }
             }
             (_, None) => empty_pane(ui, pane_id, Some(pane.active), actions),
+            (TabContent::Base(view), Some(path)) => {
+                match view.show(ui, &self.vault, &path, self.generation, tab.id) {
+                    Some(BaseAction::Open(path, how)) => actions.push(Action::Open { path, how }),
+                    Some(BaseAction::Save(text)) => self.save_base(&path, &text),
+                    None => {}
+                }
+            }
             (TabContent::Empty, Some(path)) => {
                 ui.weak(format!("{path} could not be opened."));
             }

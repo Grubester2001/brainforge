@@ -9,6 +9,7 @@ use egui::{Key, Modifiers, Pos2, Role, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
+mod bases;
 mod export;
 mod modules;
 
@@ -874,7 +875,9 @@ fn graph_tab(workspace: &Workspace) -> &GraphView {
     let pane = workspace.pane(workspace.active_pane).unwrap();
     match &pane.active_tab().unwrap().content {
         TabContent::Graph(graph) => graph,
-        TabContent::Empty | TabContent::Note(_) | TabContent::File(_) => panic!("not a graph tab"),
+        TabContent::Empty | TabContent::Note(_) | TabContent::File(_) | TabContent::Base(_) => {
+            panic!("not a graph tab")
+        }
     }
 }
 

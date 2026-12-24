@@ -69,6 +69,12 @@ vaults and edits notes in source, live preview or reading view.
     `#multi-word`, Markdown links to vault files to wikilinks, and Zettelkasten
     `[[ID]]` links to `[[ID Title]]`. Preview shows which notes would change; code is
     never touched, and each note's old text is kept as a file recovery snapshot.
+  - **Bases (database views):** a `.base` file opens as a table of the vault's files,
+    filtered and sorted by their properties, in Obsidian's Bases format: filter groups
+    (`and`, `or`, `not`), expressions such as `file.hasTag("book") && rating >= 4` or
+    `due < today()`, formulas, display names, and several views with columns, sort and
+    limit. Click a header to sort, a name to open the file; "Edit" changes the YAML in
+    place. "Create new base" starts one listing every note, newest first.
 - **Command palette (Ctrl+P)** lists every action. **Hotkeys** can be changed in Settings,
   which warns when two commands share a shortcut.
 - **Themes:** dark (default), light, dark blue and gray, in Settings. Ctrl+scroll zooms.
@@ -183,6 +189,9 @@ Core modules (`cargo bench -p brainforge-app --bench modules`):
 | Previous daily note among 13,650 files | ~1.1 ms |
 | Expand a 20-section template | ~0.04 ms |
 | Convert a 100-section note (format converter) | ~0.5 ms |
+
+Bases (`cargo bench -p brainforge-app --bench bases`): the rows of a filtered, sorted base
+over 10,000 notes take ~4 ms, recomputed only when the vault changes.
 
 Export of a 100-section note, about 40 pages (`cargo bench -p brainforge-export`):
 

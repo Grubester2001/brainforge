@@ -112,7 +112,9 @@ fn capture_tab(tab: &Tab) -> SavedTab {
                 view.editor.scroll_offset()
             },
         ),
-        TabContent::Empty | TabContent::File(_) | TabContent::Graph(_) => (false, false, 0.0),
+        TabContent::Empty | TabContent::File(_) | TabContent::Graph(_) | TabContent::Base(_) => {
+            (false, false, 0.0)
+        }
     };
     SavedTab {
         path,

@@ -169,6 +169,7 @@ impl Workspace {
             Command::ExtractSelection => self.start_extract(),
             Command::FileRecovery => self.open_history(),
             Command::FormatConverter => self.open_converter(),
+            Command::NewBase => self.create_base(ctx),
             _ => {}
         }
         true
@@ -506,7 +507,8 @@ impl Workspace {
                     | Module::WordCount
                     | Module::SlashCommands
                     | Module::NoteComposer
-                    | Module::FormatConverter => {}
+                    | Module::FormatConverter
+                    | Module::Bases => {}
                 });
             }
         });

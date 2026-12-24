@@ -134,6 +134,7 @@ commands! {
     ExtractSelection, "note-composer:extract", "Extract current selection", Editor, [];
     FileRecovery, "file-recovery:open", "Open saved snapshots", Global, [];
     FormatConverter, "markdown-importer:open", "Open format converter", Global, [];
+    NewBase, "bases:new", "Create new base", Global, [];
     ExportPdf, "workspace:export-pdf", "Export to PDF", Global, [];
     ExportHtml, "workspace:export-html", "Export to HTML", Global, [];
     ShowLocalGraph, "graph:open-local", "Open local graph", Global, [];

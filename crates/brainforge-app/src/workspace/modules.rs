@@ -10,7 +10,7 @@ use std::time::Instant;
 use anyhow::{Context as _, Result, anyhow};
 use brainforge_core::{VaultError, VaultPath};
 use chrono::{Local, NaiveDate, NaiveDateTime};
-use egui::{CollapsingHeader, Context, TextEdit, Ui};
+use egui::{CollapsingHeader, Context, DragValue, TextEdit, Ui};
 
 use super::util::unique_path;
 use super::{Dialog, OpenIn, Tab, Workspace};
@@ -167,6 +167,7 @@ impl Workspace {
                 }
             }
             Command::ExtractSelection => self.start_extract(),
+            Command::FileRecovery => self.open_history(),
             _ => {}
         }
         true
@@ -480,6 +481,25 @@ impl Workspace {
                     }
                     Module::UniqueNotes => {
                         changed |= series_settings(ui, &mut modules.unique_notes.series);
+                    }
+                    Module::FileRecovery => {
+                        let recovery = &mut modules.file_recovery;
+                        changed |= ui
+                            .add(
+                                DragValue::new(&mut recovery.interval_minutes)
+                                    .range(0..=1440)
+                                    .prefix("Snapshot interval: ")
+                                    .suffix(" min"),
+                            )
+                            .changed();
+                        changed |= ui
+                            .add(
+                                DragValue::new(&mut recovery.keep_days)
+                                    .range(1..=3650)
+                                    .prefix("Keep for: ")
+                                    .suffix(" days"),
+                            )
+                            .changed();
                     }
                     Module::RandomNote
                     | Module::WordCount

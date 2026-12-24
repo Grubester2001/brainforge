@@ -8,6 +8,9 @@ All notable changes to BrainForge are recorded here. The format follows
 
 ### Added
 
+- Core modules, part two (Phase 7b):
+  - File recovery: snapshots of a note's file before saves replace it, with an interval
+    and retention period, stored outside the vault; a dialog to view and restore them.
 - Core modules, part one (Phase 7a). Each can be turned off in Settings > Core modules;
   a disabled module's commands leave the palette and do nothing from hotkeys.
   - Module settings per vault in `.brainforge/modules.toml`, seeded on first open from

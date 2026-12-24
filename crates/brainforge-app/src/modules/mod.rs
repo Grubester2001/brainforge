@@ -40,11 +40,13 @@ pub enum Module {
     SlashCommands,
     /// Merge notes and extract a selection into a new note.
     NoteComposer,
+    /// Snapshots of notes before they are saved over, and a restore dialog.
+    FileRecovery,
 }
 
 impl Module {
     /// Every module, in settings order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::DailyNotes,
         Self::PeriodicNotes,
         Self::Templates,
@@ -53,6 +55,7 @@ impl Module {
         Self::WordCount,
         Self::SlashCommands,
         Self::NoteComposer,
+        Self::FileRecovery,
     ];
 
     /// Name shown in settings.
@@ -66,6 +69,7 @@ impl Module {
             Self::WordCount => "Word count",
             Self::SlashCommands => "Slash commands",
             Self::NoteComposer => "Note composer",
+            Self::FileRecovery => "File recovery",
         }
     }
 
@@ -79,6 +83,7 @@ impl Module {
             Self::WordCount => Some("word-count"),
             Self::SlashCommands => Some("slash-command"),
             Self::NoteComposer => Some("note-composer"),
+            Self::FileRecovery => Some("file-recovery"),
             Self::PeriodicNotes => None,
         }
     }
@@ -96,6 +101,7 @@ impl Module {
             Command::UniqueNote => Some(Self::UniqueNotes),
             Command::RandomNote => Some(Self::RandomNote),
             Command::MergeNote | Command::ExtractSelection => Some(Self::NoteComposer),
+            Command::FileRecovery => Some(Self::FileRecovery),
             _ => None,
         }
     }
@@ -244,6 +250,28 @@ impl Default for UniqueNotes {
     }
 }
 
+/// File recovery settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FileRecovery {
+    /// Turned on.
+    pub enabled: bool,
+    /// Least time between two snapshots of one note, in minutes (0: every save).
+    pub interval_minutes: u32,
+    /// Snapshots older than this many days are deleted when the vault opens.
+    pub keep_days: u32,
+}
+
+impl Default for FileRecovery {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            interval_minutes: 5,
+            keep_days: 7,
+        }
+    }
+}
+
 /// A module with nothing to set but on or off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -283,6 +311,8 @@ pub struct ModuleSettings {
     pub slash_commands: Toggle,
     /// Note composer.
     pub note_composer: Toggle,
+    /// File recovery.
+    pub file_recovery: FileRecovery,
 }
 
 impl Default for ModuleSettings {
@@ -296,6 +326,7 @@ impl Default for ModuleSettings {
             word_count: Toggle::ON,
             slash_commands: Toggle::OFF,
             note_composer: Toggle::ON,
+            file_recovery: FileRecovery::default(),
         }
     }
 }
@@ -388,6 +419,7 @@ impl ModuleSettings {
             Module::WordCount => self.word_count.enabled,
             Module::SlashCommands => self.slash_commands.enabled,
             Module::NoteComposer => self.note_composer.enabled,
+            Module::FileRecovery => self.file_recovery.enabled,
         }
     }
 
@@ -407,6 +439,7 @@ impl ModuleSettings {
             Module::WordCount => &mut self.word_count.enabled,
             Module::SlashCommands => &mut self.slash_commands.enabled,
             Module::NoteComposer => &mut self.note_composer.enabled,
+            Module::FileRecovery => &mut self.file_recovery.enabled,
         }
     }
 

@@ -15,6 +15,7 @@ mod lookup;
 mod modules;
 mod panes;
 mod persist;
+mod recovery;
 mod search;
 mod sidebar;
 mod switcher;
@@ -42,6 +43,7 @@ use self::lookup::{Lookup, Names};
 use self::modules::Chooser;
 use self::panes::{Pane, PaneId, PaneTree, SplitAxis, Tab, TabContent};
 use self::persist::SavedWorkspace;
+use self::recovery::{History, Recovery};
 use self::search::SearchPane;
 use self::sidebar::{Panels, Sidebar, SidebarView};
 use self::switcher::Switcher;
@@ -230,6 +232,10 @@ pub struct Workspace {
     modules: ModuleSettings,
     /// True until the first frame has run the modules' startup actions.
     starting: bool,
+    /// Note snapshots (`None` without a cache folder to keep them in).
+    recovery: Option<Recovery>,
+    /// The open snapshot dialog.
+    history: Option<History>,
     recent: Vec<VaultPath>,
     /// Saved layout, applied on the first frame (opening files needs the context).
     restore: Option<SavedWorkspace>,
@@ -283,6 +289,9 @@ impl Workspace {
         let search_folder = cache_path
             .as_deref()
             .map(|path| path.with_extension("search"));
+        let recovery = cache_path
+            .as_deref()
+            .map(|path| Recovery::open(&path.with_extension("recovery"), &modules.file_recovery));
         let search = SearchService::start(root, search_folder.as_deref())?;
         search.sync(&vault);
         let queries = QueryBlocks::new(search.handle().clone());
@@ -317,6 +326,8 @@ impl Workspace {
             dialog: None,
             modules,
             starting: true,
+            recovery,
+            history: None,
             recent: Vec::new(),
             restore,
             error,
@@ -365,7 +376,10 @@ impl Workspace {
 
     /// True while a popup (quick switcher, chooser or dialog) takes the keyboard.
     pub fn modal_open(&self) -> bool {
-        self.switcher.is_some() || self.chooser.is_some() || self.dialog.is_some()
+        self.switcher.is_some()
+            || self.chooser.is_some()
+            || self.dialog.is_some()
+            || self.history.is_some()
     }
 
     /// Open a file.
@@ -615,6 +629,7 @@ impl Workspace {
         self.hover_preview(&ctx, io.code_theme, hover);
         self.show_switcher(&ctx, &mut actions);
         self.show_chooser(&ctx);
+        self.show_history(&ctx);
         self.show_dialog(&ctx);
         for action in actions {
             self.apply(&ctx, action, io.opener);
@@ -706,6 +721,13 @@ impl Workspace {
         if !doc.is_dirty() {
             return;
         }
+        // A conflict keeps both versions anyway; otherwise the file is about to change.
+        if !doc.conflict {
+            self.snapshot_before_save(path);
+        }
+        let Some(doc) = self.docs.get_mut(path) else {
+            return;
+        };
         let result = if doc.conflict && force {
             doc.save_conflicted_copy(&mut self.vault, path)
         } else {

@@ -18,6 +18,7 @@ pub mod modules;
 pub mod palette;
 pub mod picker;
 pub mod reading;
+pub mod recovery;
 pub mod search;
 pub mod theme;
 pub mod workspace;

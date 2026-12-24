@@ -54,6 +54,10 @@ vaults and edits notes in source, live preview or reading view.
     command from the editor.
   - **Note composer:** merge the current note into another note (links to it are
     redirected), or move the selection into a new note and leave a link in its place.
+  - **File recovery:** before a save replaces a note's file, the old version is kept as
+    a snapshot (at most one every five minutes per note, kept for seven days). "Open
+    saved snapshots" shows them and restores one as an edit that can be undone.
+    Snapshots are stored beside the metadata cache, outside the vault.
 - **Command palette (Ctrl+P)** lists every action. **Hotkeys** can be changed in Settings,
   which warns when two commands share a shortcut.
 - **Themes:** dark (default), light, dark blue and gray, in Settings. Ctrl+scroll zooms.

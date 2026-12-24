@@ -21,6 +21,7 @@ mod panes;
 mod persist;
 mod recovery;
 mod search;
+mod settings;
 mod sidebar;
 mod switcher;
 mod util;
@@ -53,9 +54,11 @@ use self::panes::{Pane, PaneId, PaneTree, SplitAxis, Tab, TabContent};
 use self::persist::SavedWorkspace;
 use self::recovery::{History, Recovery};
 use self::search::SearchPane;
+use self::settings::FilesDraft;
 use self::sidebar::{Panels, Sidebar, SidebarView};
 use self::switcher::Switcher;
 use self::util::{create_linked_note, display_name, split_target, timestamp, unique_path};
+use crate::appearance::NoteLayout;
 use crate::attachments::{ImageClipboard, embed_text, import_file, save_pasted_image};
 use crate::commands::Command;
 use crate::diagrams::DiagramCache;
@@ -68,6 +71,9 @@ use crate::reading::{
     CodeCache, HOVER_PREVIEW_SIZE, ReadingAction, ReadingEnv, section, show_blocks, show_document,
 };
 use crate::search::{QueryBlocks, SearchService};
+
+/// Space around the text of the reading view.
+const READING_PADDING: f32 = 12.0;
 
 /// How often the UI wakes up to poll the file watcher and autosave.
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
@@ -246,6 +252,8 @@ pub struct Workspace {
     history: Option<History>,
     /// The open format converter.
     converter: Option<Converter>,
+    /// Fields of the "Files and links" settings page being typed in.
+    files_draft: Option<FilesDraft>,
     /// A note export waiting for the app to ask where to save it.
     export_request: Option<ExportRequest>,
     recent: Vec<VaultPath>,
@@ -341,6 +349,7 @@ impl Workspace {
             recovery,
             history: None,
             converter: None,
+            files_draft: None,
             export_request: None,
             recent: Vec::new(),
             restore,
@@ -390,6 +399,12 @@ impl Workspace {
                 | TabContent::Base(_)
                 | TabContent::Canvas(_) => false,
             })
+    }
+
+    /// The open vault's settings.
+    #[cfg(test)]
+    pub fn vault_settings(&self) -> &brainforge_core::VaultSettings {
+        self.vault.settings()
     }
 
     /// True while a popup (quick switcher, chooser or dialog) takes the keyboard.
@@ -1671,18 +1686,21 @@ impl Workspace {
                         scroll = scroll.vertical_scroll_offset(offset);
                     }
                     let mut reading_actions = Vec::new();
+                    let layout = NoteLayout::of(ui.ctx());
                     let shown = scroll.show(ui, |ui| {
-                        Frame::new().inner_margin(12.0).show(ui, |ui| {
-                            let mut env = ReadingEnv::new(
-                                ui,
-                                text,
-                                &lookup,
-                                &mut self.diagrams,
-                                &mut self.code,
-                                io.code_theme,
-                            );
-                            show_document(ui, document, &mut env);
-                            reading_actions = env.actions;
+                        layout.column(ui, READING_PADDING, |ui| {
+                            Frame::new().inner_margin(READING_PADDING).show(ui, |ui| {
+                                let mut env = ReadingEnv::new(
+                                    ui,
+                                    text,
+                                    &lookup,
+                                    &mut self.diagrams,
+                                    &mut self.code,
+                                    io.code_theme,
+                                );
+                                show_document(ui, document, &mut env);
+                                reading_actions = env.actions;
+                            });
                         });
                     });
                     view.reading_scroll = shown.state.clamped_offset().y;

@@ -19,6 +19,7 @@ use egui::{
     Ui, Vec2, WidgetInfo, vec2,
 };
 
+use crate::appearance::NoteLayout;
 use crate::diagrams::DiagramCache;
 use crate::editor::HitTarget;
 use crate::editor::preview::{EditorStyle, is_image_path};
@@ -150,7 +151,7 @@ impl<'a> ReadingEnv<'a> {
             code_theme,
             actions: Vec::new(),
             depth: 0,
-            style: EditorStyle::from_visuals(ui.visuals(), crate::editor::view::FONT_SIZE),
+            style: EditorStyle::from_visuals(ui.visuals(), NoteLayout::of(ui.ctx())),
         }
     }
 }

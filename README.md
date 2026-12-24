@@ -84,6 +84,15 @@ vaults and edits notes in source, live preview or reading view.
     other apps store are kept when the file is saved.
 - **Command palette (Ctrl+P)** lists every action. **Hotkeys** can be changed in Settings,
   which warns when two commands share a shortcut.
+- **Settings (Ctrl+Comma)** has pages for General, Editor, Files and links, Appearance,
+  Hotkeys, Core modules and Plugins. Every change applies at once. App settings are saved
+  in the platform config folder; vault settings (Files and links, Core modules) in the
+  vault's `.brainforge` folder.
+  - **Editor:** text size, line spacing, and readable line length (lines kept at most a
+    set width, centered in wide panes) for both editing and reading.
+  - **Files and links:** where new attachments go, the format of new links (shortest,
+    relative or absolute path), wikilinks or Markdown links, and folders excluded from
+    the vault.
 - **Themes:** dark (default), light, dark blue and gray, in Settings. Ctrl+scroll zooms.
 - **Notes save automatically** two seconds after you stop typing. If a note changes on
   disk while you have unsaved edits, BrainForge asks which version to keep instead of

@@ -5,6 +5,7 @@
 
 use std::hint::black_box;
 
+use brainforge_app::appearance::NoteLayout;
 use brainforge_app::editor::buffer::{EditBuffer, EditKind, Selection};
 use brainforge_app::editor::commands::newline;
 use brainforge_app::editor::preview::{BlockContext, EditorStyle, preview_line};
@@ -28,7 +29,7 @@ fn large_note() -> String {
 fn bench_editor(criterion: &mut Criterion) {
     let text = large_note();
     let middle = text.chars().count() / 2;
-    let style = EditorStyle::from_visuals(&egui::Visuals::dark(), 16.0);
+    let style = EditorStyle::from_visuals(&egui::Visuals::dark(), NoteLayout::default());
     let mut group = criterion.benchmark_group("editor");
 
     group.bench_function("type_char_mid_10k_lines", |bencher| {

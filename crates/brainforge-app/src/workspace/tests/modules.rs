@@ -327,7 +327,6 @@ fn module_switches_are_saved_from_the_settings_panel() {
         |ui, workspace: &mut Workspace| workspace.module_settings_ui(ui),
         workspace,
     );
-    harness.get_by_label("Core modules").click();
     harness.run();
 
     // Act

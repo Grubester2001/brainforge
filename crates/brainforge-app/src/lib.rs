@@ -4,6 +4,7 @@
 //! everything else lives in this library so benchmarks and tests can use it.
 
 pub mod app;
+pub mod appearance;
 pub mod attachments;
 pub mod bases;
 pub mod canvas;

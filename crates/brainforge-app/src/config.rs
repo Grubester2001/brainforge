@@ -1,4 +1,5 @@
-//! App-wide settings stored in the platform config folder: theme, zoom, recent vaults.
+//! App-wide settings stored in the platform config folder: theme, zoom, note layout,
+//! hotkeys and recent vaults.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -10,6 +11,7 @@ use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 
 use crate::app::APP_NAME;
+use crate::appearance::NoteLayout;
 use crate::theme::ThemeChoice;
 
 /// Most vaults kept in the recent list.
@@ -28,6 +30,8 @@ pub struct AppConfig {
     reopen_last_vault: bool,
     /// Hotkeys changed from the defaults: command id to shortcut texts.
     hotkeys: BTreeMap<String, Vec<String>>,
+    /// Text size and line layout of notes.
+    layout: NoteLayout,
 }
 
 impl Default for AppConfig {
@@ -38,6 +42,7 @@ impl Default for AppConfig {
             recent_vaults: Vec::new(),
             reopen_last_vault: true,
             hotkeys: BTreeMap::new(),
+            layout: NoteLayout::default(),
         }
     }
 }
@@ -109,6 +114,16 @@ impl AppConfig {
     /// Replace the changed hotkeys.
     pub fn set_hotkeys(&mut self, hotkeys: BTreeMap<String, Vec<String>>) {
         self.hotkeys = hotkeys;
+    }
+
+    /// Text size and line layout of notes (within the allowed ranges).
+    pub fn layout(&self) -> NoteLayout {
+        self.layout.clamped()
+    }
+
+    /// Change the text size and line layout of notes.
+    pub fn set_layout(&mut self, layout: NoteLayout) {
+        self.layout = layout.clamped();
     }
 
     /// Recently opened vaults, most recent first.
@@ -191,6 +206,10 @@ mod tests {
 
         config.set_theme(ThemeChoice::Gray);
         config.set_zoom(1.25);
+        config.set_layout(NoteLayout {
+            text_size: 18.0,
+            ..NoteLayout::default()
+        });
         config.remember_vault(PathBuf::from("/vaults/a"));
         config.save(&path).unwrap();
 

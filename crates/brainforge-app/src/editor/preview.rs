@@ -47,7 +47,12 @@ impl EditorStyle {
     ///
     /// * `visuals` - Current egui visuals
     /// * `layout` - Text size and line spacing
-    pub fn from_visuals(visuals: &egui::Visuals, layout: NoteLayout) -> Self {
+    /// * `text_family` - Font family of body text (see [`crate::fonts::text_family`])
+    pub fn from_visuals(
+        visuals: &egui::Visuals,
+        layout: NoteLayout,
+        text_family: egui::FontFamily,
+    ) -> Self {
         let font_size = layout.text_size;
         let highlight = if visuals.dark_mode {
             Color32::from_rgba_unmultiplied(0xc8, 0xa8, 0x2c, 0x70)
@@ -55,7 +60,7 @@ impl EditorStyle {
             Color32::from_rgba_unmultiplied(0xff, 0xe0, 0x4a, 0xa0)
         };
         Self {
-            body: FontId::proportional(font_size),
+            body: FontId::new(font_size, text_family),
             mono: FontId::monospace(font_size * 0.9),
             text: visuals.text_color(),
             weak: visuals.weak_text_color(),
@@ -706,7 +711,11 @@ mod tests {
     use super::*;
 
     fn style() -> EditorStyle {
-        EditorStyle::from_visuals(&egui::Visuals::dark(), NoteLayout::default())
+        EditorStyle::from_visuals(
+            &egui::Visuals::dark(),
+            NoteLayout::default(),
+            egui::FontFamily::Proportional,
+        )
     }
 
     fn shown_text(preview: &Preview) -> String {

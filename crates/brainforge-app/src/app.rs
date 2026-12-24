@@ -14,9 +14,13 @@ use egui::{
 use crate::attachments::{ImageClipboard, SystemClipboard};
 use crate::commands::{Command, Hotkeys};
 use crate::config::{AppConfig, default_cache_dir, default_config_path};
+use crate::fonts::{FontChoice, SystemFonts};
+use crate::i18n::{self, Catalog, Locale};
 use crate::icons::{Icon, icon_button};
 use crate::palette::CommandPalette;
 use crate::picker::{self, FolderDialog, NativeFolderDialog, PickerAction, PickerState};
+use crate::theme::{self, ThemeLibrary};
+use crate::user_files::TomlFolder;
 use crate::workspace::{Workspace, WorkspaceIo};
 
 mod settings;
@@ -58,6 +62,8 @@ pub struct Services {
     pub clipboard: Box<dyn ImageClipboard>,
     /// Opens URLs and files in the system's default app.
     pub opener: Box<dyn Fn(&str)>,
+    /// Installed fonts for the font settings.
+    pub fonts: SystemFonts,
 }
 
 impl Services {
@@ -71,6 +77,7 @@ impl Services {
                     tracing::warn!(%error, "cannot open a link externally");
                 }
             }),
+            fonts: SystemFonts::new(),
         }
     }
 }
@@ -94,7 +101,26 @@ impl AppPaths {
             cache_dir: default_cache_dir().map_err(warn).ok(),
         }
     }
+
+    /// A folder of user files next to the settings file, such as `themes`.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - Folder name
+    ///
+    /// # Returns
+    ///
+    /// The folder, or `None` without a settings file
+    pub fn user_folder(&self, name: &str) -> Option<PathBuf> {
+        Some(self.config.as_ref()?.parent()?.join(name))
+    }
 }
+
+/// Folder of user themes next to the settings file.
+const THEMES_FOLDER: &str = "themes";
+
+/// Folder of translations next to the settings file.
+const LOCALES_FOLDER: &str = "locales";
 
 /// Application state.
 pub struct BrainForgeApp {
@@ -112,6 +138,12 @@ pub struct BrainForgeApp {
     recording: Option<Command>,
     /// Filter for the hotkey list in the settings window.
     hotkey_filter: String,
+    /// Fonts last handed to the font loader, so unchanged fonts are not read again.
+    applied_fonts: Option<FontChoice>,
+    /// User themes, if the app has a settings folder.
+    themes: Option<ThemeLibrary>,
+    /// Translations offered in the settings window, read while it is open.
+    locales: Option<TomlFolder<Locale>>,
 }
 
 impl BrainForgeApp {
@@ -130,7 +162,8 @@ impl BrainForgeApp {
 
     /// Create the app with explicit file locations and services.
     ///
-    /// Loads settings, applies the theme and zoom, and reopens the last vault if enabled.
+    /// Loads settings, applies the language, theme, fonts and zoom, and reopens the last
+    /// vault if enabled.
     ///
     /// # Arguments
     ///
@@ -148,13 +181,16 @@ impl BrainForgeApp {
                     AppConfig::default()
                 })
             });
-        config.theme().apply(ctx);
+        install_language(&paths, config.language());
         config.layout().publish(ctx);
         ctx.set_zoom_factor(config.zoom());
         // Zoom keys are ordinary commands here, so users can rebind them.
         ctx.options_mut(|options| options.zoom_with_keyboard = false);
         let hotkeys = Hotkeys::from_overrides(config.hotkeys());
         let startup = config.startup_vault().map(Path::to_path_buf);
+        let themes = paths
+            .user_folder(THEMES_FOLDER)
+            .map(|folder| ThemeLibrary::open(folder, ctx));
         let mut app = Self {
             config,
             paths,
@@ -167,7 +203,11 @@ impl BrainForgeApp {
             palette: CommandPalette::default(),
             recording: None,
             hotkey_filter: String::new(),
+            applied_fonts: None,
+            themes,
+            locales: None,
         };
+        app.apply_appearance(ctx);
         if let Some(vault) = startup {
             app.open_vault(ctx, &vault);
         }
@@ -349,6 +389,10 @@ impl App for BrainForgeApp {
             self.save_config();
         }
 
+        self.services.fonts.poll(&ctx);
+        if self.themes.as_mut().is_some_and(ThemeLibrary::poll) {
+            self.apply_appearance(&ctx);
+        }
         self.record_hotkey(&ctx);
         self.dispatch_hotkeys(&ctx);
         self.ribbon(ui);
@@ -368,7 +412,7 @@ impl App for BrainForgeApp {
             let mut io = WorkspaceIo {
                 clipboard: self.services.clipboard.as_mut(),
                 opener: self.services.opener.as_ref(),
-                code_theme: self.config.theme().code_theme(),
+                code_theme: theme::code_theme(&ctx.global_style().visuals),
             };
             workspace.show(ui, &mut io);
             if let Some(request) = workspace.take_export_request()
@@ -403,6 +447,19 @@ impl App for BrainForgeApp {
     }
 }
 
+/// Use the translation `language` from the locales folder, or English for `None` or
+/// an unreadable file.
+fn install_language(paths: &AppPaths, language: Option<&str>) {
+    let catalog = language
+        .zip(paths.user_folder(LOCALES_FOLDER))
+        .and_then(|(code, folder)| {
+            TomlFolder::<Locale>::read_one(&folder, code)
+                .map_err(|error| tracing::warn!(%error, "using English"))
+                .ok()
+        });
+    i18n::install(catalog.as_ref().map(Catalog::new));
+}
+
 /// Cache file for a vault: a hash of its folder, so each vault gets its own file.
 fn cache_file_name(root: &Path) -> String {
     let mut hasher = DefaultHasher::new();
@@ -426,6 +483,7 @@ mod tests {
     use super::*;
     use crate::appearance::NoteLayout;
     use crate::theme::ThemeChoice;
+    use egui::accesskit::Role;
     use egui::{Event, Modifiers, MouseWheelSource, MouseWheelUnit, Theme, TouchPhase, Vec2};
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
@@ -455,6 +513,7 @@ mod tests {
             dialog: Box::new(NoDialog),
             clipboard: Box::new(NoClipboard),
             opener: Box::new(|_: &str| {}),
+            fonts: SystemFonts::with_database(crate::fonts::tests::builtin_database()),
         }
     }
 
@@ -641,6 +700,97 @@ mod tests {
         harness.run();
         harness.get_by_label(page).click();
         harness.run();
+    }
+
+    /// Step the app until `done` holds, failing after a few seconds.
+    fn run_until(harness: &mut Harness<'_, BrainForgeApp>, done: impl Fn(&Context) -> bool) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !done(&harness.ctx) {
+            assert!(std::time::Instant::now() < deadline, "condition never held");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            harness.run();
+        }
+    }
+
+    #[test]
+    fn user_themes_apply_save_and_reload_when_edited() {
+        // Arrange
+        let folder = tempfile::tempdir().unwrap();
+        let config = folder.path().join("settings.toml");
+        let themes = folder.path().join(THEMES_FOLDER);
+        std::fs::create_dir_all(&themes).unwrap();
+        let theme_file = themes.join("forest.toml");
+        std::fs::write(
+            &theme_file,
+            "name = \"Forest\"\n[colors]\npanel = \"#1b2b22\"\n",
+        )
+        .unwrap();
+        std::fs::write(themes.join("broken.toml"), "name = 3").unwrap();
+        let mut harness = harness_with(&config);
+        harness.run();
+        open_settings(&mut harness, "Appearance");
+
+        // Act
+        harness.get_by_label("Forest").click();
+        harness.run();
+
+        // Assert
+        let panel = |ctx: &Context| ctx.global_style().visuals.panel_fill;
+        assert_eq!(
+            panel(&harness.ctx),
+            egui::Color32::from_rgb(0x1b, 0x2b, 0x22)
+        );
+        assert_eq!(
+            AppConfig::load(&config).unwrap().custom_theme(),
+            Some("forest")
+        );
+        assert!(harness.query_by_label_contains("broken.toml").is_some());
+
+        // Act: edit the theme file while it is in use.
+        std::fs::write(
+            &theme_file,
+            "name = \"Forest\"\nbase = \"light\"\n[colors]\npanel = \"#eef5ee\"\n",
+        )
+        .unwrap();
+
+        // Assert
+        run_until(&mut harness, |ctx| {
+            ctx.global_style().visuals.panel_fill == egui::Color32::from_rgb(0xee, 0xf5, 0xee)
+        });
+        assert_eq!(harness.ctx.theme(), Theme::Light);
+    }
+
+    #[test]
+    fn fonts_are_picked_from_the_installed_families_and_saved() {
+        // Arrange
+        let folder = tempfile::tempdir().unwrap();
+        let config = folder.path().join("settings.toml");
+        let mut harness = harness_with(&config);
+        harness.run();
+        open_settings(&mut harness, "Appearance");
+
+        // Act
+        harness
+            .get_by_role_and_label(Role::ComboBox, "Monospace font")
+            .click();
+        harness.run();
+        harness.get_by_label("Hack").click();
+        harness.run();
+
+        // Assert
+        run_until(&mut harness, |ctx| {
+            ctx.fonts(|fonts| {
+                fonts.definitions().families[&egui::FontFamily::Monospace][0] == "system:Hack"
+            })
+        });
+        assert_eq!(
+            AppConfig::load(&config)
+                .unwrap()
+                .fonts()
+                .monospace
+                .as_deref(),
+            Some("Hack")
+        );
     }
 
     #[test]

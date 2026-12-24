@@ -36,6 +36,10 @@ harness = false
 name = "modules"
 harness = false
 
+[[bench]]
+name = "settings"
+harness = false
+
 [lints]
 workspace = true
 
@@ -69,6 +73,10 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 open = "5.4"
 # Renders PDF pages in parallel.
 rayon = "1.12.0"
+# System font list for the font settings (already built for the SVG renderer).
+fontdb = "0.24.0"
+# Hot reload of user themes.
+notify-debouncer-full = "0.8.0"
 # Native folder picker.
 rfd = "0.18"
 # Audio playback for the audio viewer.

@@ -27,13 +27,14 @@ pub enum Icon {
 ///
 /// * `ui` - Where to place the button
 /// * `icon` - Which icon to draw
-/// * `label` - Tooltip and accessibility label
+/// * `label` - Tooltip and accessibility label, in English (shown translated)
 /// * `selected` - Draw the button as toggled on
 ///
 /// # Returns
 ///
 /// The button's response; check `.clicked()`.
-pub fn icon_button(ui: &mut Ui, icon: Icon, label: &str, selected: bool) -> Response {
+pub fn icon_button(ui: &mut Ui, icon: Icon, label: &'static str, selected: bool) -> Response {
+    let label = crate::i18n::t(label);
     let size = Vec2::splat(ui.spacing().interact_size.y * 1.4);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     // Gives screen readers and `egui_kittest` queries a label for the button.
@@ -135,15 +136,15 @@ mod tests {
     fn icon_buttons_are_labelled_and_clickable() {
         let mut clicked = false;
         let mut harness = Harness::new_ui(|ui| {
-            for icon in [
-                Icon::LeftSidebar,
-                Icon::RightSidebar,
-                Icon::NewNote,
-                Icon::SwitchVault,
-                Icon::CommandPalette,
-                Icon::QuickSwitcher,
+            for (icon, label) in [
+                (Icon::LeftSidebar, "Left"),
+                (Icon::RightSidebar, "Right"),
+                (Icon::NewNote, "New"),
+                (Icon::SwitchVault, "Switch"),
+                (Icon::CommandPalette, "Palette"),
+                (Icon::QuickSwitcher, "Switcher"),
             ] {
-                icon_button(ui, icon, &format!("{icon:?}"), false);
+                icon_button(ui, icon, label, false);
             }
             if icon_button(ui, Icon::Settings, "Settings", true).clicked() {
                 clicked = true;

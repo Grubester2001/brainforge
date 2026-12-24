@@ -23,6 +23,7 @@ use super::preview::{
 };
 use crate::appearance::NoteLayout;
 use crate::diagrams::{DiagramCache, DiagramImage};
+use crate::fonts;
 
 /// Space around the text.
 const PADDING: f32 = 12.0;
@@ -337,7 +338,7 @@ pub fn show(
 
 fn show_view(ui: &mut Ui, state: &mut EditorState, env: &mut EditorEnv<'_>) -> EditorOutput {
     let layout = NoteLayout::of(ui.ctx());
-    let style = EditorStyle::from_visuals(ui.visuals(), layout);
+    let style = EditorStyle::from_visuals(ui.visuals(), layout, fonts::text_family(ui.ctx()));
     let mut output = EditorOutput::default();
     let revision = state.buffer.revision();
     if state.find.open {

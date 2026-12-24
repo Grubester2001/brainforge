@@ -23,6 +23,7 @@ use crate::appearance::NoteLayout;
 use crate::diagrams::DiagramCache;
 use crate::editor::HitTarget;
 use crate::editor::preview::{EditorStyle, is_image_path};
+use crate::fonts;
 use crate::search::{QueryBlock, show_hits};
 
 /// Embedded notes nest at most this deep (stops embed loops).
@@ -151,7 +152,11 @@ impl<'a> ReadingEnv<'a> {
             code_theme,
             actions: Vec::new(),
             depth: 0,
-            style: EditorStyle::from_visuals(ui.visuals(), NoteLayout::of(ui.ctx())),
+            style: EditorStyle::from_visuals(
+                ui.visuals(),
+                NoteLayout::of(ui.ctx()),
+                fonts::text_family(ui.ctx()),
+            ),
         }
     }
 }

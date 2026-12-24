@@ -1,5 +1,5 @@
-//! App-wide settings stored in the platform config folder: theme, zoom, note layout,
-//! hotkeys and recent vaults.
+//! App-wide settings stored in the platform config folder: theme, fonts, language,
+//! zoom, note layout, hotkeys and recent vaults.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::APP_NAME;
 use crate::appearance::NoteLayout;
+use crate::fonts::FontChoice;
 use crate::theme::ThemeChoice;
 
 /// Most vaults kept in the recent list.
@@ -25,6 +26,12 @@ const MAX_RECENT_VAULTS: usize = 10;
 #[serde(default)]
 pub struct AppConfig {
     theme: ThemeChoice,
+    /// File name (without `.toml`) of the active user theme, which wins over `theme`.
+    custom_theme: Option<String>,
+    /// Chosen interface, text and monospace fonts.
+    fonts: FontChoice,
+    /// File name (without `.toml`) of the active translation; `None` is English.
+    language: Option<String>,
     zoom: f32,
     recent_vaults: Vec<PathBuf>,
     reopen_last_vault: bool,
@@ -38,6 +45,9 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             theme: ThemeChoice::default(),
+            custom_theme: None,
+            fonts: FontChoice::default(),
+            language: None,
             zoom: 1.0,
             recent_vaults: Vec::new(),
             reopen_last_vault: true,
@@ -91,9 +101,40 @@ impl AppConfig {
         self.theme
     }
 
-    /// Change the theme.
+    /// Change the built-in theme (and stop using a user theme).
     pub fn set_theme(&mut self, theme: ThemeChoice) {
         self.theme = theme;
+        self.custom_theme = None;
+    }
+
+    /// File name of the active user theme, if one is chosen.
+    pub fn custom_theme(&self) -> Option<&str> {
+        self.custom_theme.as_deref()
+    }
+
+    /// Use the user theme read from `<id>.toml`.
+    pub fn set_custom_theme(&mut self, id: String) {
+        self.custom_theme = Some(id);
+    }
+
+    /// Chosen fonts.
+    pub fn fonts(&self) -> &FontChoice {
+        &self.fonts
+    }
+
+    /// Change the chosen fonts.
+    pub fn set_fonts(&mut self, fonts: FontChoice) {
+        self.fonts = fonts;
+    }
+
+    /// File name of the active translation, or `None` for English.
+    pub fn language(&self) -> Option<&str> {
+        self.language.as_deref()
+    }
+
+    /// Change the interface language (`None` for English).
+    pub fn set_language(&mut self, language: Option<String>) {
+        self.language = language;
     }
 
     /// UI zoom factor (1.0 = 100 %).
@@ -206,6 +247,12 @@ mod tests {
 
         config.set_theme(ThemeChoice::Gray);
         config.set_zoom(1.25);
+        config.set_custom_theme("forest".to_owned());
+        config.set_language(Some("de".to_owned()));
+        config.set_fonts(FontChoice {
+            text: Some("Georgia".to_owned()),
+            ..FontChoice::default()
+        });
         config.set_layout(NoteLayout {
             text_size: 18.0,
             ..NoteLayout::default()
@@ -214,6 +261,8 @@ mod tests {
         config.save(&path).unwrap();
 
         assert_eq!(AppConfig::load(&path).unwrap(), config);
+        config.set_theme(ThemeChoice::Dark);
+        assert_eq!(config.custom_theme(), None);
     }
 
     #[test]

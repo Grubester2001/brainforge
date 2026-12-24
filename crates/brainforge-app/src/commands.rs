@@ -53,11 +53,11 @@ macro_rules! commands {
                 }
             }
 
-            /// Name shown in the command palette.
+            /// Name shown in the command palette, in the active language.
             pub fn name(self) -> &'static str {
-                match self {
+                crate::i18n::t(match self {
                     $(Self::$variant => $name,)*
-                }
+                })
             }
 
             /// Where the command applies.

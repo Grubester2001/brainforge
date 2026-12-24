@@ -29,7 +29,11 @@ fn large_note() -> String {
 fn bench_editor(criterion: &mut Criterion) {
     let text = large_note();
     let middle = text.chars().count() / 2;
-    let style = EditorStyle::from_visuals(&egui::Visuals::dark(), NoteLayout::default());
+    let style = EditorStyle::from_visuals(
+        &egui::Visuals::dark(),
+        NoteLayout::default(),
+        egui::FontFamily::Proportional,
+    );
     let mut group = criterion.benchmark_group("editor");
 
     group.bench_function("type_char_mid_10k_lines", |bencher| {

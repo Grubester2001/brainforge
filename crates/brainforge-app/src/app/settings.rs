@@ -4,15 +4,19 @@
 //! settings file; vault settings (files and links, core modules) to the vault's
 //! `.brainforge` folder. Every change applies at once.
 
+use std::path::Path;
+
 use egui::{
-    Align, CentralPanel, Context, Layout, Panel, Response, RichText, ScrollArea, Slider, TextEdit,
-    Ui, Window,
+    Align, CentralPanel, ComboBox, Context, Layout, Panel, Response, RichText, ScrollArea, Slider,
+    TextEdit, Ui, Window,
 };
 
-use super::BrainForgeApp;
+use super::{BrainForgeApp, LOCALES_FOLDER};
 use crate::appearance::NoteLayout;
 use crate::commands::{Command, format_shortcut};
-use crate::theme::ThemeChoice;
+use crate::i18n::{self, Catalog, t, tf};
+use crate::theme::{self, ThemeChoice};
+use crate::user_files::TomlFolder;
 
 /// Width of the page list.
 const PAGE_LIST_WIDTH: f32 = 150.0;
@@ -49,9 +53,9 @@ impl Page {
         Self::Plugins,
     ];
 
-    /// Name shown in the page list.
+    /// Name shown in the page list, in the active language.
     pub fn label(self) -> &'static str {
-        match self {
+        t(match self {
             Self::General => "General",
             Self::Editor => "Editor",
             Self::FilesAndLinks => "Files and links",
@@ -59,7 +63,7 @@ impl Page {
             Self::Hotkeys => "Hotkeys",
             Self::CoreModules => "Core modules",
             Self::Plugins => "Plugins",
-        }
+        })
     }
 
     /// True for pages that change the open vault rather than the app.
@@ -98,7 +102,8 @@ impl BrainForgeApp {
     pub(super) fn settings_window(&mut self, ctx: &Context) {
         let mut open = self.settings_open;
         let mut save = false;
-        Window::new("Settings")
+        Window::new(t("Settings"))
+            .id(egui::Id::unique("brainforge-settings"))
             .open(&mut open)
             .default_size([720.0, 480.0])
             .collapsible(false)
@@ -123,6 +128,10 @@ impl BrainForgeApp {
                 });
             });
         self.settings_open = open;
+        if !open {
+            // Read the translations again next time, in case files were added.
+            self.locales = None;
+        }
         if save {
             self.save_config();
         }
@@ -138,7 +147,7 @@ impl BrainForgeApp {
         ui.heading(page.label());
         ui.add_space(6.0);
         if page.per_vault() && self.workspace.is_none() {
-            ui.weak("Open a vault to change its settings.");
+            ui.weak(t("Open a vault to change its settings."));
             return false;
         }
         match page {
@@ -159,7 +168,7 @@ impl BrainForgeApp {
                 false
             }
             Page::Plugins => {
-                ui.weak("No plugins are installed.");
+                ui.weak(t("No plugins are installed."));
                 false
             }
         }
@@ -167,13 +176,62 @@ impl BrainForgeApp {
 
     fn general_page(&mut self, ui: &mut Ui) -> bool {
         let mut reopen = self.config.reopen_last_vault();
-        let changed = ui
-            .checkbox(&mut reopen, "Reopen the last vault on startup")
+        let reopened = ui
+            .checkbox(&mut reopen, t("Reopen the last vault on startup"))
             .changed();
-        if changed {
+        if reopened {
             self.config.set_reopen_last_vault(reopen);
         }
-        changed
+        ui.add_space(8.0);
+        // `|` (not `||`) so the language menu is drawn even when the box changed.
+        reopened | self.language_setting(ui)
+    }
+
+    /// The language menu, listing the translations in the locales folder.
+    ///
+    /// # Returns
+    ///
+    /// True if the language changed
+    fn language_setting(&mut self, ui: &mut Ui) -> bool {
+        let Some(folder) = self.paths.user_folder(LOCALES_FOLDER) else {
+            return false;
+        };
+        let locales = self
+            .locales
+            .get_or_insert_with(|| TomlFolder::read(&folder));
+        let current = self.config.language();
+        let mut chosen = current;
+        let heading = ui.strong(t("Language"));
+        let shown = current
+            .and_then(|code| locales.get(code))
+            .map_or("English", |locale| locale.name.as_str());
+        ComboBox::from_id_salt("brainforge-language")
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut chosen, None, "English");
+                for (code, locale) in &locales.entries {
+                    ui.selectable_value(&mut chosen, Some(code.as_str()), &locale.name);
+                }
+            })
+            .response
+            .labelled_by(heading.id);
+        folder_hint(
+            ui,
+            tf(
+                "Translations are TOML files in {folder}",
+                &[("folder", &folder.display().to_string())],
+            ),
+            &folder,
+            self.services.opener.as_ref(),
+        );
+        problems(ui, &locales.problems);
+        if chosen == current {
+            return false;
+        }
+        i18n::install(chosen.and_then(|code| locales.get(code)).map(Catalog::new));
+        let chosen = chosen.map(str::to_owned);
+        self.config.set_language(chosen);
+        true
     }
 
     fn editor_page(&mut self, ui: &mut Ui, ctx: &Context) -> bool {
@@ -182,22 +240,22 @@ impl BrainForgeApp {
             Slider::new(&mut layout.text_size, NoteLayout::TEXT_SIZES)
                 .step_by(1.0)
                 .suffix(" pt")
-                .text("Text size"),
+                .text(t("Text size")),
         );
         let spacing = ui.add(
             Slider::new(&mut layout.line_spacing, NoteLayout::LINE_SPACINGS)
                 .step_by(0.05)
-                .text("Line spacing"),
+                .text(t("Line spacing")),
         );
         let readable = ui
-            .checkbox(&mut layout.readable_line_length, "Readable line length")
-            .on_hover_text("Keep lines short enough to read, centered in wide panes");
+            .checkbox(&mut layout.readable_line_length, t("Readable line length"))
+            .on_hover_text(t("Keep lines short enough to read, centered in wide panes"));
         let width = ui.add_enabled(
             layout.readable_line_length,
             Slider::new(&mut layout.line_width, NoteLayout::LINE_WIDTHS)
                 .step_by(10.0)
                 .suffix(" pt")
-                .text("Line width"),
+                .text(t("Line width")),
         );
         let used = [text_size, spacing, width]
             .iter()
@@ -211,17 +269,101 @@ impl BrainForgeApp {
     }
 
     fn appearance_page(&mut self, ui: &mut Ui, ctx: &Context) -> bool {
-        ui.strong("Theme");
-        let mut theme = self.config.theme();
+        ui.strong(t("Theme"));
+        let custom = self.config.custom_theme();
+        let mut theme = custom.is_none().then(|| self.config.theme());
         for choice in ThemeChoice::ALL {
-            ui.radio_value(&mut theme, choice, choice.label());
+            ui.radio_value(&mut theme, Some(choice), choice.label());
         }
-        let changed = theme != self.config.theme();
+        let mut picked_custom = None;
+        if let Some(library) = &self.themes {
+            for (id, user_theme) in &library.themes().entries {
+                if ui
+                    .radio(custom == Some(id.as_str()), &user_theme.name)
+                    .clicked()
+                {
+                    picked_custom = Some(id.clone());
+                }
+            }
+            folder_hint(
+                ui,
+                tf(
+                    "Themes are TOML files in {folder} and apply when saved",
+                    &[("folder", &library.folder().display().to_string())],
+                ),
+                library.folder(),
+                self.services.opener.as_ref(),
+            );
+            problems(ui, &library.themes().problems);
+        }
+        let theme_changed = match (picked_custom, theme) {
+            (Some(id), _) => {
+                self.config.set_custom_theme(id);
+                true
+            }
+            (None, Some(choice)) if custom.is_some() || choice != self.config.theme() => {
+                self.config.set_theme(choice);
+                true
+            }
+            _ => false,
+        };
+        ui.add_space(8.0);
+        let fonts_changed = self.font_settings(ui, ctx);
+        if theme_changed || fonts_changed {
+            self.apply_appearance(ctx);
+        }
+        theme_changed || fonts_changed
+    }
+
+    /// Menus for the interface, text and monospace fonts.
+    ///
+    /// # Returns
+    ///
+    /// True if a font changed
+    fn font_settings(&mut self, ui: &mut Ui, ctx: &Context) -> bool {
+        ui.strong(t("Fonts"));
+        let Some(families) = self.services.fonts.families(ctx) else {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(t("Loading system fonts..."));
+            });
+            return false;
+        };
+        let mut fonts = self.config.fonts().clone();
+        let mut changed = false;
+        for (label, slot) in [
+            (t("Interface font"), &mut fonts.interface),
+            (t("Text font"), &mut fonts.text),
+            (t("Monospace font"), &mut fonts.monospace),
+        ] {
+            changed |= font_menu(ui, label, slot, families);
+        }
         if changed {
-            self.config.set_theme(theme);
-            theme.apply(ctx);
+            self.config.set_fonts(fonts);
         }
         changed
+    }
+
+    /// Show the chosen theme and fonts: the active user theme (with its fonts over the
+    /// user's) if it exists, otherwise the built-in theme.
+    pub(super) fn apply_appearance(&mut self, ctx: &Context) {
+        let user_theme = self
+            .config
+            .custom_theme()
+            .zip(self.themes.as_ref())
+            .and_then(|(id, library)| library.themes().get(id));
+        let (visuals, fonts) = match user_theme {
+            Some(user_theme) => (
+                user_theme.visuals(),
+                self.config.fonts().overlay(&user_theme.fonts),
+            ),
+            None => (self.config.theme().visuals(), self.config.fonts().clone()),
+        };
+        theme::apply_visuals(ctx, visuals);
+        if self.applied_fonts.as_ref() != Some(&fonts) {
+            self.services.fonts.apply(&fonts, ctx);
+            self.applied_fonts = Some(fonts);
+        }
     }
 
     /// The hotkey list: filter, record a new shortcut, reset, and conflict warnings.
@@ -231,10 +373,10 @@ impl BrainForgeApp {
     /// True if a hotkey changed (the settings need saving)
     fn hotkey_settings(&mut self, ui: &mut Ui) -> bool {
         let mut changed = false;
-        let heading = ui.strong("Find a command");
+        let heading = ui.strong(t("Find a command"));
         ui.add(
             TextEdit::singleline(&mut self.hotkey_filter)
-                .hint_text("Filter commands...")
+                .hint_text(t("Filter commands..."))
                 .desired_width(f32::INFINITY),
         )
         .labelled_by(heading.id);
@@ -259,31 +401,32 @@ impl BrainForgeApp {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if keys.as_slice() != command.default_keys()
                         && ui
-                            .small_button("Reset")
-                            .on_hover_text("Restore the default")
+                            .small_button(t("Reset"))
+                            .on_hover_text(t("Restore the default"))
                             .clicked()
                     {
                         self.hotkeys.set(command, command.default_keys().to_vec());
                         changed = true;
                     }
-                    if !keys.is_empty() && ui.small_button("Clear").clicked() {
+                    if !keys.is_empty() && ui.small_button(t("Clear")).clicked() {
                         self.hotkeys.set(command, Vec::new());
                         changed = true;
                     }
                     let recording = self.recording == Some(command);
                     let label = if recording {
-                        "Press a key...".to_owned()
+                        t("Press a key...").to_owned()
                     } else if keys.is_empty() {
-                        "Blank".to_owned()
+                        t("Blank").to_owned()
                     } else {
                         keys.iter()
                             .map(format_shortcut)
                             .collect::<Vec<_>>()
                             .join(", ")
                     };
-                    let button = ui
-                        .selectable_label(recording, label)
-                        .on_hover_text(format!("Set the hotkey for {}", command.name()));
+                    let button = ui.selectable_label(recording, label).on_hover_text(tf(
+                        "Set the hotkey for {command}",
+                        &[("command", command.name())],
+                    ));
                     if button.clicked() {
                         self.recording = (!recording).then_some(command);
                     }
@@ -291,9 +434,12 @@ impl BrainForgeApp {
             });
             if !clashing.is_empty() {
                 ui.label(
-                    RichText::new(format!("Also used by: {}", clashing.join(", ")))
-                        .color(ui.visuals().warn_fg_color)
-                        .small(),
+                    RichText::new(tf(
+                        "Also used by: {commands}",
+                        &[("commands", &clashing.join(", "))],
+                    ))
+                    .color(ui.visuals().warn_fg_color)
+                    .small(),
                 );
             }
         }
@@ -301,5 +447,63 @@ impl BrainForgeApp {
             self.config.set_hotkeys(self.hotkeys.overrides());
         }
         changed
+    }
+}
+
+/// A combo box choosing one of `families` or the built-in font for `slot`.
+///
+/// # Returns
+///
+/// True if the choice changed
+fn font_menu(ui: &mut Ui, label: &str, slot: &mut Option<String>, families: &[String]) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        let heading = ui.label(label);
+        ComboBox::from_id_salt(label)
+            .selected_text(slot.as_deref().unwrap_or(t("Default")))
+            .height(320.0)
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(slot.is_none(), t("Default")).clicked() {
+                    *slot = None;
+                    changed = true;
+                }
+                for family in families {
+                    // Comparing borrowed text avoids copying every name each frame.
+                    if ui
+                        .selectable_label(slot.as_deref() == Some(family.as_str()), family)
+                        .clicked()
+                    {
+                        *slot = Some(family.clone());
+                        changed = true;
+                    }
+                }
+            })
+            .response
+            .labelled_by(heading.id);
+    });
+    changed
+}
+
+/// A note saying where user files go, with a button that opens the folder.
+fn folder_hint(ui: &mut Ui, hint: String, folder: &Path, opener: &dyn Fn(&str)) {
+    ui.horizontal_wrapped(|ui| {
+        ui.weak(hint);
+        if ui.small_button(t("Open folder")).clicked() {
+            if let Err(error) = std::fs::create_dir_all(folder) {
+                tracing::warn!(%error, "cannot create a user folder");
+            }
+            opener(&folder.display().to_string());
+        }
+    });
+}
+
+/// Files that could not be read, in the warning color.
+fn problems(ui: &mut Ui, problems: &[String]) {
+    for problem in problems {
+        ui.label(
+            RichText::new(problem)
+                .color(ui.visuals().warn_fg_color)
+                .small(),
+        );
     }
 }

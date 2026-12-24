@@ -12,12 +12,15 @@ mod bookmarks;
 mod doc;
 mod explorer;
 mod lookup;
+mod modules;
 mod panes;
 mod persist;
 mod search;
 mod sidebar;
 mod switcher;
 mod util;
+
+pub(crate) use self::util::write_vault_file;
 
 use std::cell::OnceCell;
 use std::collections::HashMap;
@@ -36,6 +39,7 @@ use self::bookmarks::Bookmarks;
 use self::doc::NoteDoc;
 use self::explorer::Explorer;
 use self::lookup::{Lookup, Names};
+use self::modules::Chooser;
 use self::panes::{Pane, PaneId, PaneTree, SplitAxis, Tab, TabContent};
 use self::persist::SavedWorkspace;
 use self::search::SearchPane;
@@ -49,6 +53,7 @@ use crate::editor::buffer::{EditKind, ViewId};
 use crate::editor::{EditorEnv, EditorMode, EditorState, HitTarget};
 use crate::graph::{GraphSource, GraphView};
 use crate::media::{AudioOutput, FileView, file_uri};
+use crate::modules::ModuleSettings;
 use crate::reading::{
     CodeCache, HOVER_PREVIEW_SIZE, ReadingAction, ReadingEnv, section, show_blocks, show_document,
 };
@@ -141,9 +146,28 @@ enum Action {
 /// A modal dialog.
 #[derive(Debug, Clone, PartialEq)]
 enum Dialog {
-    Rename { path: VaultPath, name: String },
-    NewFolder { parent: String, name: String },
-    Delete { path: VaultPath },
+    Rename {
+        path: VaultPath,
+        name: String,
+    },
+    NewFolder {
+        parent: String,
+        name: String,
+    },
+    Delete {
+        path: VaultPath,
+    },
+    /// Confirm merging note `from` into `into`.
+    Merge {
+        from: VaultPath,
+        into: VaultPath,
+    },
+    /// Name the note the selected `text` of `source` moves to.
+    Extract {
+        source: VaultPath,
+        text: String,
+        name: String,
+    },
 }
 
 /// A pane tree in its own OS window.
@@ -199,7 +223,13 @@ pub struct Workspace {
     audio: AudioOutput,
     hover: Option<HoverPreview>,
     switcher: Option<Switcher>,
+    /// Template or merge-target chooser.
+    chooser: Option<Chooser>,
     dialog: Option<Dialog>,
+    /// Core module switches and settings (`.brainforge/modules.toml`).
+    modules: ModuleSettings,
+    /// True until the first frame has run the modules' startup actions.
+    starting: bool,
     recent: Vec<VaultPath>,
     /// Saved layout, applied on the first frame (opening files needs the context).
     restore: Option<SavedWorkspace>,
@@ -242,6 +272,10 @@ impl Workspace {
             error = Some(format!("{load_error:#}"));
             Bookmarks::default()
         });
+        let modules = ModuleSettings::load(&vault).unwrap_or_else(|load_error| {
+            error = Some(format!("{load_error:#}"));
+            ModuleSettings::default()
+        });
         let restore = SavedWorkspace::load(&vault)
             .inspect_err(|load_error| tracing::warn!(error = %format!("{load_error:#}"), "layout not restored"))
             .ok()
@@ -279,7 +313,10 @@ impl Workspace {
             audio: AudioOutput::default(),
             hover: None,
             switcher: None,
+            chooser: None,
             dialog: None,
+            modules,
+            starting: true,
             recent: Vec::new(),
             restore,
             error,
@@ -326,9 +363,9 @@ impl Workspace {
             })
     }
 
-    /// True while a popup (quick switcher or dialog) takes the keyboard.
+    /// True while a popup (quick switcher, chooser or dialog) takes the keyboard.
     pub fn modal_open(&self) -> bool {
-        self.switcher.is_some() || self.dialog.is_some()
+        self.switcher.is_some() || self.chooser.is_some() || self.dialog.is_some()
     }
 
     /// Open a file.
@@ -379,6 +416,9 @@ impl Workspace {
             {
                 view.editor.queue(editor_command);
             }
+            return true;
+        }
+        if self.run_module_command(ctx, command) {
             return true;
         }
         let active_path = self.active_path().cloned();
@@ -533,6 +573,9 @@ impl Workspace {
         if let Some(saved) = self.restore.take() {
             saved.apply(self, &ctx);
         }
+        if std::mem::take(&mut self.starting) {
+            self.open_startup_note(&ctx);
+        }
         self.poll_watcher(&ctx);
         self.autosave();
         self.panels.poll();
@@ -571,6 +614,7 @@ impl Workspace {
         self.show_windows(&ctx, io, &mut actions, &mut hover);
         self.hover_preview(&ctx, io.code_theme, hover);
         self.show_switcher(&ctx, &mut actions);
+        self.show_chooser(&ctx);
         self.show_dialog(&ctx);
         for action in actions {
             self.apply(&ctx, action, io.opener);
@@ -1114,6 +1158,12 @@ impl Workspace {
     /// Move a file or folder to the trash and close what showed it.
     fn delete(&mut self, path: &VaultPath) -> Result<()> {
         self.vault.delete(path)?;
+        self.forget(path);
+        Ok(())
+    }
+
+    /// Close and forget everything that showed `path` (a file or folder that is gone).
+    fn forget(&mut self, path: &VaultPath) {
         let victims: Vec<(PaneId, u64)> = self
             .all_panes()
             .iter()
@@ -1148,7 +1198,6 @@ impl Workspace {
             self.save_bookmarks();
         }
         self.invalidate(true);
-        Ok(())
     }
 
     fn poll_watcher(&mut self, ctx: &Context) {
@@ -1539,6 +1588,7 @@ impl Workspace {
                     names: &self.names,
                     current_text: None,
                     queries: &self.queries,
+                    modules: &self.modules,
                 };
                 if view.reading {
                     let (text, document) = doc.rendered();
@@ -1610,6 +1660,14 @@ impl Workspace {
                     }
                     if let Some(target) = output.hover {
                         *hover = Some((target, path.clone()));
+                    }
+                    // A slash command runs on this pane, as if chosen in the palette.
+                    if let Some(name) = output.command
+                        && let Some(command) =
+                            Command::ALL.iter().find(|command| command.name() == name)
+                    {
+                        actions.push(Action::Focus(pane_id));
+                        actions.push(Action::Run(*command));
                     }
                 }
             }
@@ -1757,6 +1815,7 @@ impl Workspace {
             .active_path()
             .and_then(|path| self.vault.index().id(path))
             .map_or(0, |id| self.vault.index().backlinks(id).len());
+        let word_count = self.modules.word_count.enabled;
         let Some((tab, docs)) = self.active_note_tab() else {
             ui.weak(" ");
             return;
@@ -1768,9 +1827,11 @@ impl Workspace {
             return;
         };
         ui.horizontal(|ui| {
-            let counts = doc.counts();
-            ui.label(format!("{} words", counts.words));
-            ui.label(format!("{} characters", counts.chars));
+            if word_count {
+                let counts = doc.counts();
+                ui.label(format!("{} words", counts.words));
+                ui.label(format!("{} characters", counts.chars));
+            }
             ui.label(format!("{backlinks} backlinks"));
             ui.label(if doc.conflict {
                 "Conflict"
@@ -1889,6 +1950,7 @@ impl Workspace {
             names: &self.names,
             current_text: Some(&hover.text),
             queries: &self.queries,
+            modules: &self.modules,
         };
         let response = Area::new(Id::unique("brainforge-hover-preview"))
             .order(Order::Foreground)
@@ -1954,6 +2016,19 @@ impl Workspace {
             let (title, field) = match &mut dialog {
                 Dialog::Rename { name, .. } => ("Rename", Some(name)),
                 Dialog::NewFolder { name, .. } => ("New folder", Some(name)),
+                Dialog::Extract { name, .. } => ("Extract to new note", Some(name)),
+                Dialog::Merge { from, into } => {
+                    ui.heading("Merge notes");
+                    ui.label(format!(
+                        "Append \"{}\" to \"{}\" and delete \"{}\"? Links to it will point \
+                         to \"{}\".",
+                        from.stem(),
+                        into.stem(),
+                        from.stem(),
+                        into.stem()
+                    ));
+                    ("", None)
+                }
                 Dialog::Delete { path } => {
                     ui.heading("Delete file");
                     ui.label(format!(
@@ -1974,10 +2049,11 @@ impl Workspace {
                 submit |= response.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
             }
             ui.horizontal(|ui| {
-                let confirm = if matches!(dialog, Dialog::Delete { .. }) {
-                    "Delete"
-                } else {
-                    "Save"
+                let confirm = match dialog {
+                    Dialog::Delete { .. } => "Delete",
+                    Dialog::Merge { .. } => "Merge",
+                    Dialog::Extract { .. } => "Extract",
+                    Dialog::Rename { .. } | Dialog::NewFolder { .. } => "Save",
                 };
                 submit |= ui.button(confirm).clicked();
                 cancel |= ui.button("Cancel").clicked();
@@ -2016,6 +2092,8 @@ impl Workspace {
                     Ok(())
                 }),
             Dialog::Delete { path } => self.delete(&path.clone()),
+            Dialog::Merge { from, into } => self.merge(ctx, from, into),
+            Dialog::Extract { source, text, name } => self.extract(source, name, text),
         };
         if let Err(error) = result {
             self.error = Some(format!("{error:#}"));

@@ -9,6 +9,8 @@ use egui::{Key, Modifiers, Pos2, Role, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
+mod modules;
+
 use super::*;
 use crate::attachments::ClipboardImage;
 use crate::commands::Hotkeys;

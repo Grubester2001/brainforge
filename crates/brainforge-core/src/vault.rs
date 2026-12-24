@@ -342,6 +342,117 @@ impl<F: VaultFs> Vault<F> {
         Ok(report)
     }
 
+    /// Merge the note `from` into `into`: `from`'s text is appended to `into`, links to
+    /// `from` anywhere in the vault are rewritten to point at `into`, and `from` is moved
+    /// to the trash.
+    ///
+    /// # Arguments
+    ///
+    /// * `from` - Note to merge (deleted afterwards)
+    /// * `into` - Note that receives the text
+    ///
+    /// # Returns
+    ///
+    /// Counts of updated notes and links (`files_moved` is 1: the merged note)
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VaultError::NotFound`] if either note is missing,
+    /// [`VaultError::InvalidPath`] if both are the same note or either is not Markdown,
+    /// or [`VaultError::Io`]. If rewriting a linking note fails, earlier notes are
+    /// already updated and nothing is merged yet.
+    pub fn merge(&mut self, from: &VaultPath, into: &VaultPath) -> VaultResult<RenameReport> {
+        if from == into || !from.is_markdown() || !into.is_markdown() {
+            return Err(VaultError::InvalidPath {
+                path: from.as_str().to_owned(),
+                reason: "only two different notes can be merged",
+            });
+        }
+        let from_id = self
+            .index
+            .id(from)
+            .ok_or_else(|| VaultError::NotFound(from.clone()))?;
+        if self.index.id(into).is_none() {
+            return Err(VaultError::NotFound(into.clone()));
+        }
+        let rewrites = self.plan_rewrites(&FxHashSet::from_iter([from_id]))?;
+        let mut from_text = self.read_text(from)?;
+        let mut into_text = self.read_text(into)?;
+        let mut report = RenameReport {
+            files_moved: 1,
+            ..RenameReport::default()
+        };
+        for rewrite in rewrites {
+            // `from`'s own text ends up in `into`, so its links are written from there.
+            let written_in = if rewrite.source == *from {
+                into
+            } else {
+                &rewrite.source
+            };
+            let edits: Vec<_> = rewrite
+                .links
+                .iter()
+                .filter_map(|(span, kind, _)| {
+                    let raw = &rewrite.text[span.clone()];
+                    self.retargeted(raw, *kind, into, written_in)
+                        .filter(|updated| updated != raw)
+                        .map(|updated| (span.clone(), updated))
+                })
+                .collect();
+            if edits.is_empty() {
+                continue;
+            }
+            report.links_updated += edits.len();
+            let updated = apply_edits(&rewrite.text, edits);
+            if rewrite.source == *from {
+                from_text = updated;
+            } else if rewrite.source == *into {
+                into_text = updated;
+            } else {
+                report.notes_updated += 1;
+                self.write_note(&rewrite.source, &updated)?;
+            }
+        }
+        let merged = if into_text.trim().is_empty() {
+            from_text
+        } else {
+            format!("{}\n\n{from_text}", into_text.trim_end())
+        };
+        self.write_note(into, &merged)?;
+        report.notes_updated += 1;
+        self.delete(from)?;
+        Ok(report)
+    }
+
+    /// Link text for a new link to `target` written in `source`, in the vault's link
+    /// format, e.g. `[[Plan]]` or `[Plan](Plan.md)`.
+    ///
+    /// # Arguments
+    ///
+    /// * `target` - File linked to (indexed or about to be created)
+    /// * `source` - Note the link is written in
+    pub fn link_text(&self, target: &VaultPath, source: &VaultPath) -> String {
+        let name_is_unique = self.index.id(target).map_or_else(
+            // A file not indexed yet is unique unless another file has its name.
+            || {
+                self.index
+                    .files()
+                    .all(|(_, other)| !other.file_name().eq_ignore_ascii_case(target.file_name()))
+            },
+            |id| self.index.is_name_unique(id),
+        );
+        let style = LinkStyle {
+            format: self.settings.link_format(),
+            name_is_unique,
+        };
+        if self.settings.use_markdown_links() {
+            let path = link_path(target, source, LinkKind::Markdown, style);
+            format!("[{}]({path})", target.stem())
+        } else {
+            format!("[[{}]]", link_path(target, source, LinkKind::Wiki, style))
+        }
+    }
+
     /// Re-read every note that links into `moved` and find those links with fresh
     /// byte spans, before anything moves.
     fn plan_rewrites(&self, moved: &FxHashSet<FileId>) -> VaultResult<Vec<PendingRewrite>> {
@@ -729,6 +840,61 @@ mod tests {
         );
         assert_eq!(backlinks(&vault, "Projects/Road Map.md"), vec!["Home.md"]);
         assert_eq!(vault.index().unresolved_links().count(), 0);
+    }
+
+    #[test]
+    fn merge_appends_text_rewrites_links_and_trashes_the_merged_note() {
+        let mut vault = vault(&[
+            ("Home.md", "See [[Draft#Intro|intro]] and [[Final]]"),
+            ("Draft.md", "Draft text, see [[Draft#Intro]] and [[Final]]"),
+            ("Final.md", "Final text links [[Draft]]\n"),
+        ]);
+
+        let report = vault.merge(&path("Draft.md"), &path("Final.md")).unwrap();
+
+        assert_eq!(
+            vault.fs().text("Home.md"),
+            "See [[Final#Intro|intro]] and [[Final]]"
+        );
+        assert_eq!(
+            vault.fs().text("Final.md"),
+            "Final text links [[Final]]\n\nDraft text, see [[Final#Intro]] and [[Final]]"
+        );
+        assert!(vault.index().id(&path("Draft.md")).is_none());
+        assert_eq!(vault.index().unresolved_links().count(), 0);
+        assert_eq!((report.notes_updated(), report.links_updated()), (2, 3));
+    }
+
+    #[test]
+    fn merge_refuses_the_same_note_and_attachments() {
+        let mut vault = vault(&[("A.md", "a"), ("pic.png", "")]);
+
+        assert!(matches!(
+            vault.merge(&path("A.md"), &path("A.md")),
+            Err(VaultError::InvalidPath { .. })
+        ));
+        assert!(matches!(
+            vault.merge(&path("pic.png"), &path("A.md")),
+            Err(VaultError::InvalidPath { .. })
+        ));
+        assert!(matches!(
+            vault.merge(&path("B.md"), &path("A.md")),
+            Err(VaultError::NotFound(_))
+        ));
+        assert_eq!(vault.fs().text("A.md"), "a");
+    }
+
+    #[test]
+    fn link_text_follows_the_link_format_and_name_uniqueness() {
+        let vault = vault(&[("Plan.md", ""), ("a/Same.md", ""), ("b/Same.md", "")]);
+        let source = path("Home.md");
+
+        assert_eq!(vault.link_text(&path("Plan.md"), &source), "[[Plan]]");
+        assert_eq!(vault.link_text(&path("a/Same.md"), &source), "[[a/Same]]");
+        assert_eq!(
+            vault.link_text(&path("New Note.md"), &source),
+            "[[New Note]]"
+        );
     }
 
     #[test]

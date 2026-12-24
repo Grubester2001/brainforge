@@ -120,6 +120,18 @@ commands! {
     ShowOutgoingLinks, "view:outgoing-links", "Show outgoing links", Global, [];
     ShowOutline, "view:outline", "Show outline", Global, [];
     OpenGraph, "graph:open", "Open graph view", Global, [keys(CTRL, Key::G)];
+    DailyNote, "daily-notes:open", "Open today's daily note", Global, [];
+    PreviousDailyNote, "daily-notes:previous", "Open previous daily note", Global, [];
+    NextDailyNote, "daily-notes:next", "Open next daily note", Global, [];
+    WeeklyNote, "periodic-notes:weekly", "Open this week's note", Global, [];
+    MonthlyNote, "periodic-notes:monthly", "Open this month's note", Global, [];
+    InsertTemplate, "templates:insert", "Insert template", Editor, [];
+    InsertDate, "templates:insert-date", "Insert current date", Editor, [];
+    InsertTime, "templates:insert-time", "Insert current time", Editor, [];
+    UniqueNote, "unique-note:create", "Create new unique note", Global, [];
+    RandomNote, "random-note:open", "Open random note", Global, [];
+    MergeNote, "note-composer:merge", "Merge current file with another file", Global, [];
+    ExtractSelection, "note-composer:extract", "Extract current selection", Editor, [];
     ShowLocalGraph, "graph:open-local", "Open local graph", Global, [];
     BookmarkFile, "bookmarks:file", "Bookmark current file", Global, [];
     BookmarkHeading, "bookmarks:heading", "Bookmark heading at cursor", Editor, [];
@@ -194,6 +206,20 @@ impl Command {
             Self::FindPrevious => EditorCommand::FindPrevious,
             _ => return None,
         })
+    }
+
+    /// True for commands the app window runs itself (palette, settings, vault switch
+    /// and zoom) rather than the open vault's workspace.
+    pub fn is_app_command(self) -> bool {
+        matches!(
+            self,
+            Self::CommandPalette
+                | Self::OpenSettings
+                | Self::SwitchVault
+                | Self::ZoomIn
+                | Self::ZoomOut
+                | Self::ResetZoom
+        )
     }
 
     /// Look a command up by its [`Command::id`].

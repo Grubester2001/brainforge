@@ -24,6 +24,10 @@ harness = false
 name = "graph"
 harness = false
 
+[[bench]]
+name = "modules"
+harness = false
+
 [lints]
 workspace = true
 
@@ -42,6 +46,9 @@ directories = "6.0.0"
 # GUI framework (egui + native window).
 eframe = "0.38.0"
 egui = "0.38.0"
+# Dates for daily, periodic and unique notes and template variables (already built for
+# the Mermaid renderer).
+chrono = "0.4.45"
 # Image and SVG loaders for egui (attachments, Mermaid diagrams).
 egui_extras = { version = "0.38.0", features = ["svg", "image", "file"] }
 # Pure-Rust PDF rasterizer for the PDF viewer.

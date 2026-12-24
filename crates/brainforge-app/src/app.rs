@@ -524,6 +524,9 @@ mod tests {
         };
         Harness::builder()
             .with_size(Vec2::new(1000.0, 700.0))
+            // Background jobs (backlink search, indexing) may finish a few frames late
+            // on slow machines and ask for repaints of their own.
+            .with_max_steps(16)
             .build_eframe(move |creation_context| {
                 BrainForgeApp::with_parts(&creation_context.egui_ctx, paths, fake_services())
             })

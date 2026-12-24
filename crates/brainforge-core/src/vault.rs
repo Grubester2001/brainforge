@@ -432,6 +432,28 @@ impl<F: VaultFs> Vault<F> {
     /// * `target` - File linked to (indexed or about to be created)
     /// * `source` - Note the link is written in
     pub fn link_text(&self, target: &VaultPath, source: &VaultPath) -> String {
+        if self.settings.use_markdown_links() {
+            let path = link_path(target, source, LinkKind::Markdown, self.link_style(target));
+            format!("[{}]({path})", target.stem())
+        } else {
+            format!("[[{}]]", self.wikilink_path(target, source))
+        }
+    }
+
+    /// The path part of a wikilink to `target` written in `source`, in the vault's link
+    /// format (shortest name, relative or full path), e.g. `Plan` in `[[Plan]]`.
+    ///
+    /// # Arguments
+    ///
+    /// * `target` - File linked to (indexed or about to be created)
+    /// * `source` - Note the link is written in
+    pub fn wikilink_path(&self, target: &VaultPath, source: &VaultPath) -> String {
+        link_path(target, source, LinkKind::Wiki, self.link_style(target))
+    }
+
+    /// How links to `target` are written: the vault's format, and whether its name
+    /// alone finds it.
+    fn link_style(&self, target: &VaultPath) -> LinkStyle {
         let name_is_unique = self.index.id(target).map_or_else(
             // A file not indexed yet is unique unless another file has its name.
             || {
@@ -441,15 +463,9 @@ impl<F: VaultFs> Vault<F> {
             },
             |id| self.index.is_name_unique(id),
         );
-        let style = LinkStyle {
+        LinkStyle {
             format: self.settings.link_format(),
             name_is_unique,
-        };
-        if self.settings.use_markdown_links() {
-            let path = link_path(target, source, LinkKind::Markdown, style);
-            format!("[{}]({path})", target.stem())
-        } else {
-            format!("[[{}]]", link_path(target, source, LinkKind::Wiki, style))
         }
     }
 

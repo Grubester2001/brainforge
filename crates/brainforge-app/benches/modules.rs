@@ -1,12 +1,14 @@
 //! Core module costs: finding the previous daily note in a large vault (every path's
 //! name is parsed as a date), and expanding a template. Both run on a key press, so
-//! each must take well under a 16 ms frame.
+//! each must take well under a 16 ms frame. Also converting one long note, which the
+//! format converter does for every note of a vault.
 
 // `criterion_group!` expands to undocumented public functions.
 #![allow(missing_docs)]
 
 use std::hint::black_box;
 
+use brainforge_app::modules::converter::{Conversions, LinkLookup, convert};
 use brainforge_app::modules::templates::{TemplateContext, expand};
 use brainforge_app::modules::{NoteSeries, adjacent_note};
 use brainforge_core::VaultPath;
@@ -62,5 +64,39 @@ fn template_expansion(criterion: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, previous_daily_note, template_expansion);
+/// Every Markdown link resolves; no Zettelkasten notes.
+struct AllLinks;
+
+impl LinkLookup for AllLinks {
+    fn wikilink_target(&self, destination: &str) -> Option<String> {
+        Some(destination.trim_end_matches(".md").to_owned())
+    }
+
+    fn zettel_name(&self, _id: &str) -> Option<String> {
+        None
+    }
+}
+
+fn note_conversion(criterion: &mut Criterion) {
+    let section = "## Day\n\n{{[[TODO]]}} read ^^key^^ ideas in [the plan](Plan.md), \
+                   #[[big project]] and `::code::`\n\n```\n::kept::\n```\n\n";
+    let note = section.repeat(100);
+    let conversions = Conversions {
+        highlights: true,
+        roam_tasks: true,
+        roam_tags: true,
+        markdown_links: true,
+        zettelkasten: true,
+    };
+    criterion.bench_function("convert a 100-section note", |bench| {
+        bench.iter(|| black_box(convert(black_box(&note), conversions, &AllLinks)));
+    });
+}
+
+criterion_group!(
+    benches,
+    previous_daily_note,
+    template_expansion,
+    note_conversion
+);
 criterion_main!(benches);

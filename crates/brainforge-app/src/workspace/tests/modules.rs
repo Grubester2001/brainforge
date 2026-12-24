@@ -5,7 +5,7 @@ use chrono::Local;
 use super::*;
 use crate::editor::buffer::Selection;
 use crate::modules::dates::format_date;
-use crate::modules::{month_start, week_start};
+use crate::modules::{Module, month_start, week_start};
 
 /// `format` applied to the current local time (what the modules call "now").
 fn now_as(format: &str) -> String {
@@ -415,5 +415,63 @@ fn snapshots_wait_for_the_interval_and_stop_when_disabled() {
     // Assert
     assert_eq!(within_interval, 1);
     assert!(store.list(&path("Home.md")).unwrap().is_empty());
+    assert!(!harness.state().modal_open());
+}
+
+#[test]
+fn converter_previews_then_rewrites_notes_and_keeps_snapshots() {
+    // Arrange
+    let fixture = fixture();
+    let snapshots = tempfile::tempdir().unwrap();
+    fs::write(
+        fixture.vault.path().join("Roam.md"),
+        "{{[[TODO]]}} read ^^this^^ [home](Home.md) `::code::`\n",
+    )
+    .unwrap();
+    let mut harness = harness(&fixture, FakeClipboard::default());
+    record_snapshots(harness.state_mut(), snapshots.path());
+    harness
+        .state_mut()
+        .modules
+        .set_enabled(Module::FormatConverter, true);
+    open(&mut harness, "Roam.md");
+
+    // Act
+    run(&mut harness, Command::FormatConverter);
+    harness.get_by_label("Preview").click();
+    harness.run();
+    harness.get_by_label("1 notes, 3 changes");
+    let untouched = read(&fixture, "Roam.md");
+    harness.get_by_label("Convert").click();
+    harness.run();
+    harness.get_by_label("Converted 1 notes");
+    harness.get_by_label("Close").click();
+    harness.run();
+
+    // Assert
+    let expected = "- [ ] read ==this== [[Home|home]] `::code::`\n";
+    assert_eq!(
+        untouched,
+        "{{[[TODO]]}} read ^^this^^ [home](Home.md) `::code::`\n"
+    );
+    assert_eq!(read(&fixture, "Roam.md"), expected);
+    assert_eq!(harness.state().active_text().unwrap(), expected);
+    let store = crate::recovery::SnapshotStore::new(snapshots.path());
+    let kept = store.list(&path("Roam.md")).unwrap();
+    assert_eq!(store.read(&kept[0]).unwrap(), untouched);
+    assert!(!harness.state().modal_open());
+}
+
+#[test]
+fn converter_is_off_by_default() {
+    // Arrange
+    let fixture = fixture();
+    let mut harness = harness(&fixture, FakeClipboard::default());
+
+    // Act
+    run(&mut harness, Command::FormatConverter);
+
+    // Assert
+    assert!(!harness.state().command_available(Command::FormatConverter));
     assert!(!harness.state().modal_open());
 }

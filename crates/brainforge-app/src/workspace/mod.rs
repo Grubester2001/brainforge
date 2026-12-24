@@ -9,6 +9,7 @@
 //! each tab has its own cursor, scroll position and history.
 
 mod bookmarks;
+mod converter;
 mod doc;
 mod explorer;
 mod export;
@@ -38,6 +39,7 @@ use egui::{
 };
 
 use self::bookmarks::Bookmarks;
+use self::converter::Converter;
 use self::doc::NoteDoc;
 use self::explorer::Explorer;
 pub use self::export::{ExportFormat, ExportRequest};
@@ -238,6 +240,8 @@ pub struct Workspace {
     recovery: Option<Recovery>,
     /// The open snapshot dialog.
     history: Option<History>,
+    /// The open format converter.
+    converter: Option<Converter>,
     /// A note export waiting for the app to ask where to save it.
     export_request: Option<ExportRequest>,
     recent: Vec<VaultPath>,
@@ -332,6 +336,7 @@ impl Workspace {
             starting: true,
             recovery,
             history: None,
+            converter: None,
             export_request: None,
             recent: Vec::new(),
             restore,
@@ -385,6 +390,7 @@ impl Workspace {
             || self.chooser.is_some()
             || self.dialog.is_some()
             || self.history.is_some()
+            || self.converter.is_some()
     }
 
     /// Open a file.
@@ -637,6 +643,7 @@ impl Workspace {
         self.show_switcher(&ctx, &mut actions);
         self.show_chooser(&ctx);
         self.show_history(&ctx);
+        self.show_converter(&ctx);
         self.show_dialog(&ctx);
         for action in actions {
             self.apply(&ctx, action, io.opener);

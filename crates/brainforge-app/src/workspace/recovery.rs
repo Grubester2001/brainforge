@@ -73,7 +73,7 @@ impl Workspace {
     /// within the module's interval.
     pub(super) fn snapshot_before_save(&mut self, path: &VaultPath) {
         let settings = self.modules.file_recovery;
-        let Some(recovery) = self.recovery.as_mut().filter(|_| settings.enabled) else {
+        let Some(recovery) = self.recovery.as_ref().filter(|_| settings.enabled) else {
             return;
         };
         let interval = Duration::from_secs(u64::from(settings.interval_minutes) * 60);
@@ -85,10 +85,22 @@ impl Workspace {
             return;
         }
         // A new note has no file yet: nothing to lose.
-        let Ok(text) = self.vault.read_text(path) else {
+        if let Ok(text) = self.vault.read_text(path) {
+            self.keep_snapshot(path, &text);
+        }
+    }
+
+    /// Snapshot `text` as the current state of `path` now, whatever the interval (when
+    /// file recovery is on).
+    pub(super) fn keep_snapshot(&mut self, path: &VaultPath, text: &str) {
+        let Some(recovery) = self
+            .recovery
+            .as_mut()
+            .filter(|_| self.modules.file_recovery.enabled)
+        else {
             return;
         };
-        match recovery.store.save(path, &text, SystemTime::now()) {
+        match recovery.store.save(path, text, SystemTime::now()) {
             Ok(_) => {
                 recovery.last.insert(path.clone(), Instant::now());
             }

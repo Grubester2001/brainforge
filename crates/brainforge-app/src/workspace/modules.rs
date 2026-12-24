@@ -168,6 +168,7 @@ impl Workspace {
             }
             Command::ExtractSelection => self.start_extract(),
             Command::FileRecovery => self.open_history(),
+            Command::FormatConverter => self.open_converter(),
             _ => {}
         }
         true
@@ -504,7 +505,8 @@ impl Workspace {
                     Module::RandomNote
                     | Module::WordCount
                     | Module::SlashCommands
-                    | Module::NoteComposer => {}
+                    | Module::NoteComposer
+                    | Module::FormatConverter => {}
                 });
             }
         });

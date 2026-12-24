@@ -63,6 +63,12 @@ vaults and edits notes in source, live preview or reading view.
     a snapshot (at most one every five minutes per note, kept for seven days). "Open
     saved snapshots" shows them and restores one as an edit that can be undone.
     Snapshots are stored beside the metadata cache, outside the vault.
+  - **Format converter** (off by default): rewrites notes written in other apps into
+    Obsidian's Markdown: Bear `::highlights::` and Roam `^^highlights^^` to `==text==`,
+    Roam `{{[[TODO]]}}` tasks to checkboxes, Roam `#[[multi word]]` tags to
+    `#multi-word`, Markdown links to vault files to wikilinks, and Zettelkasten
+    `[[ID]]` links to `[[ID Title]]`. Preview shows which notes would change; code is
+    never touched, and each note's old text is kept as a file recovery snapshot.
 - **Command palette (Ctrl+P)** lists every action. **Hotkeys** can be changed in Settings,
   which warns when two commands share a shortcut.
 - **Themes:** dark (default), light, dark blue and gray, in Settings. Ctrl+scroll zooms.
@@ -176,6 +182,7 @@ Core modules (`cargo bench -p brainforge-app --bench modules`):
 | --- | --- |
 | Previous daily note among 13,650 files | ~1.1 ms |
 | Expand a 20-section template | ~0.04 ms |
+| Convert a 100-section note (format converter) | ~0.5 ms |
 
 Export of a 100-section note, about 40 pages (`cargo bench -p brainforge-export`):
 

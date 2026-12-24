@@ -16,6 +16,11 @@ All notable changes to BrainForge are recorded here. The format follows
     out on A4 pages with egui's bundled fonts (with emoji fallback), with synthetic bold
     and italic, clickable links, heading bookmarks, tables, callouts, code, images and
     Mermaid diagrams, written with krilla. A 40-page note exports in ~30 ms.
+  - Format converter (off by default): Bear and Roam highlights, Roam tasks and tags,
+    Markdown links to wikilinks and Zettelkasten ID links, with a preview. Code and
+    frontmatter are left alone, notes are converted in parallel, and old texts are kept
+    as file recovery snapshots.
+  - `Vault::wikilink_path`: the path part of a wikilink in the vault's link format.
   - egui's monochrome emoji font is now bundled, so emoji also render in the editor.
 - Core modules, part one (Phase 7a). Each can be turned off in Settings > Core modules;
   a disabled module's commands leave the palette and do nothing from hotkeys.

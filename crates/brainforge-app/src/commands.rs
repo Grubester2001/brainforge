@@ -133,6 +133,7 @@ commands! {
     MergeNote, "note-composer:merge", "Merge current file with another file", Global, [];
     ExtractSelection, "note-composer:extract", "Extract current selection", Editor, [];
     FileRecovery, "file-recovery:open", "Open saved snapshots", Global, [];
+    FormatConverter, "markdown-importer:open", "Open format converter", Global, [];
     ExportPdf, "workspace:export-pdf", "Export to PDF", Global, [];
     ExportHtml, "workspace:export-html", "Export to HTML", Global, [];
     ShowLocalGraph, "graph:open-local", "Open local graph", Global, [];

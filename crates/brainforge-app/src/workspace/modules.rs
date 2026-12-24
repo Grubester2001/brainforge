@@ -170,6 +170,7 @@ impl Workspace {
             Command::FileRecovery => self.open_history(),
             Command::FormatConverter => self.open_converter(),
             Command::NewBase => self.create_base(ctx),
+            Command::NewCanvas => self.create_canvas(ctx),
             _ => {}
         }
         true
@@ -508,7 +509,8 @@ impl Workspace {
                     | Module::SlashCommands
                     | Module::NoteComposer
                     | Module::FormatConverter
-                    | Module::Bases => {}
+                    | Module::Bases
+                    | Module::Canvas => {}
                 });
             }
         });

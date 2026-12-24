@@ -1,6 +1,6 @@
 //! Core feature modules (daily and periodic notes, templates, unique notes, random
 //! note, word count, slash commands, note composer, file recovery, format converter,
-//! bases), each of which can be turned off.
+//! bases, canvas), each of which can be turned off.
 //!
 //! Module settings belong to the vault and live in `.brainforge/modules.toml`. A vault
 //! without that file starts from Obsidian's settings for the same features
@@ -48,11 +48,13 @@ pub enum Module {
     FormatConverter,
     /// Database views: `.base` files shown as tables of notes.
     Bases,
+    /// Canvases: `.canvas` files of cards and edges.
+    Canvas,
 }
 
 impl Module {
     /// Every module, in settings order.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::DailyNotes,
         Self::PeriodicNotes,
         Self::Templates,
@@ -64,6 +66,7 @@ impl Module {
         Self::FileRecovery,
         Self::FormatConverter,
         Self::Bases,
+        Self::Canvas,
     ];
 
     /// Name shown in settings.
@@ -80,6 +83,7 @@ impl Module {
             Self::FileRecovery => "File recovery",
             Self::FormatConverter => "Format converter",
             Self::Bases => "Bases (database views)",
+            Self::Canvas => "Canvas",
         }
     }
 
@@ -96,6 +100,7 @@ impl Module {
             Self::FileRecovery => Some("file-recovery"),
             Self::FormatConverter => Some("markdown-importer"),
             Self::Bases => Some("bases"),
+            Self::Canvas => Some("canvas"),
             Self::PeriodicNotes => None,
         }
     }
@@ -116,6 +121,7 @@ impl Module {
             Command::FileRecovery => Some(Self::FileRecovery),
             Command::FormatConverter => Some(Self::FormatConverter),
             Command::NewBase => Some(Self::Bases),
+            Command::NewCanvas => Some(Self::Canvas),
             _ => None,
         }
     }
@@ -331,6 +337,8 @@ pub struct ModuleSettings {
     pub format_converter: Toggle,
     /// Bases.
     pub bases: Toggle,
+    /// Canvas.
+    pub canvas: Toggle,
 }
 
 impl Default for ModuleSettings {
@@ -347,6 +355,7 @@ impl Default for ModuleSettings {
             file_recovery: FileRecovery::default(),
             format_converter: Toggle::OFF,
             bases: Toggle::ON,
+            canvas: Toggle::ON,
         }
     }
 }
@@ -442,6 +451,7 @@ impl ModuleSettings {
             Module::FileRecovery => self.file_recovery.enabled,
             Module::FormatConverter => self.format_converter.enabled,
             Module::Bases => self.bases.enabled,
+            Module::Canvas => self.canvas.enabled,
         }
     }
 
@@ -464,6 +474,7 @@ impl ModuleSettings {
             Module::FileRecovery => &mut self.file_recovery.enabled,
             Module::FormatConverter => &mut self.format_converter.enabled,
             Module::Bases => &mut self.bases.enabled,
+            Module::Canvas => &mut self.canvas.enabled,
         }
     }
 

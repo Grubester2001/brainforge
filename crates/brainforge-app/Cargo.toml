@@ -21,6 +21,10 @@ name = "bases"
 harness = false
 
 [[bench]]
+name = "canvas"
+harness = false
+
+[[bench]]
 name = "editor"
 harness = false
 

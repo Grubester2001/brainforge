@@ -75,6 +75,13 @@ vaults and edits notes in source, live preview or reading view.
     `due < today()`, formulas, display names, and several views with columns, sort and
     limit. Click a header to sort, a name to open the file; "Edit" changes the YAML in
     place. "Create new base" starts one listing every note, newest first.
+  - **Canvas:** `.canvas` files ([JSON Canvas 1.0](https://jsoncanvas.org), as Obsidian
+    writes them) open as boards of text, file, link and group cards joined by arrows.
+    Drag the background to pan and scroll to zoom; drag cards to move them (groups carry
+    the cards inside), the corner grip to resize, and a side handle onto another card
+    to join them. Double-click the background for a new text card, a text card to edit
+    it, a file card to open the file. Delete removes the selected card or arrow. Fields
+    other apps store are kept when the file is saved.
 - **Command palette (Ctrl+P)** lists every action. **Hotkeys** can be changed in Settings,
   which warns when two commands share a shortcut.
 - **Themes:** dark (default), light, dark blue and gray, in Settings. Ctrl+scroll zooms.
@@ -192,6 +199,14 @@ Core modules (`cargo bench -p brainforge-app --bench modules`):
 
 Bases (`cargo bench -p brainforge-app --bench bases`): the rows of a filtered, sorted base
 over 10,000 notes take ~4 ms, recomputed only when the vault changes.
+
+Canvas with 2,000 cards and 1,999 arrows (`cargo bench -p brainforge-app --bench canvas`):
+
+| Work | Time |
+| --- | --- |
+| Read the file | ~2.1 ms |
+| Write the file (after each change) | ~1.7 ms |
+| Card and arrow under the pointer | ~0.1 ms |
 
 Export of a 100-section note, about 40 pages (`cargo bench -p brainforge-export`):
 

@@ -10,6 +10,7 @@
 
 mod bases;
 mod bookmarks;
+mod canvas;
 mod converter;
 mod doc;
 mod explorer;
@@ -41,6 +42,7 @@ use egui::{
 
 use self::bases::{BaseAction, BaseView};
 use self::bookmarks::Bookmarks;
+use self::canvas::{CanvasAction, CanvasView};
 use self::converter::Converter;
 use self::doc::NoteDoc;
 use self::explorer::Explorer;
@@ -385,7 +387,8 @@ impl Workspace {
                 TabContent::Empty
                 | TabContent::File(_)
                 | TabContent::Graph(_)
-                | TabContent::Base(_) => false,
+                | TabContent::Base(_)
+                | TabContent::Canvas(_) => false,
             })
     }
 
@@ -774,6 +777,10 @@ impl Workspace {
         if self.modules.bases.enabled && path.extension() == Some("base") {
             let source = self.vault.read_text(path)?;
             return Ok(TabContent::Base(Box::new(BaseView::new(source))));
+        }
+        if self.modules.canvas.enabled && path.extension() == Some("canvas") {
+            let source = self.vault.read_text(path)?;
+            return Ok(TabContent::Canvas(Box::new(CanvasView::new(source))));
         }
         if !path.is_markdown() {
             return Ok(TabContent::File(FileView::open(
@@ -1612,6 +1619,15 @@ impl Workspace {
                 }
             }
             (_, None) => empty_pane(ui, pane_id, Some(pane.active), actions),
+            (TabContent::Canvas(view), Some(path)) => {
+                let shown = view.show(ui, &self.vault, &self.root, &path, self.generation);
+                match shown {
+                    Some(CanvasAction::Open(path, how)) => actions.push(Action::Open { path, how }),
+                    Some(CanvasAction::OpenUrl(url)) => (io.opener)(&url),
+                    Some(CanvasAction::Save(json)) => self.save_canvas(&path, &json),
+                    None => {}
+                }
+            }
             (TabContent::Base(view), Some(path)) => {
                 match view.show(ui, &self.vault, &path, self.generation, tab.id) {
                     Some(BaseAction::Open(path, how)) => actions.push(Action::Open { path, how }),

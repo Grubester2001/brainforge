@@ -25,6 +25,10 @@ All notable changes to BrainForge are recorded here. The format follows
     formula properties, methods, comparisons, arithmetic, `today()`), formulas, display
     names and multiple views. Header sorting, row links, in-place YAML editing and a
     "Create new base" command. Rows are computed in parallel (~4 ms for 10,000 notes).
+  - Canvas: JSON Canvas 1.0 `.canvas` boards with text, file (note previews and
+    images), link and group cards and arrows. Pan, zoom, move (groups carry their
+    cards), resize, join cards from side handles, add and edit text cards in place,
+    open file and link cards, delete. Unknown fields round-trip unchanged.
   - `Vault::wikilink_path`: the path part of a wikilink in the vault's link format.
   - egui's monochrome emoji font is now bundled, so emoji also render in the editor.
 - Core modules, part one (Phase 7a). Each can be turned off in Settings > Core modules;

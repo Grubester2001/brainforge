@@ -488,6 +488,15 @@ impl App for BrainForgeApp {
                 code_theme: self.config.theme().code_theme(),
             };
             workspace.show(ui, &mut io);
+            if let Some(request) = workspace.take_export_request()
+                && let Some(destination) = self.services.dialog.save_file(
+                    request.format.title(),
+                    &request.file_name(),
+                    request.format.extension(),
+                )
+            {
+                workspace.export(&request, &destination);
+            }
             return;
         }
         let action = CentralPanel::default()
@@ -540,6 +549,10 @@ mod tests {
 
     impl FolderDialog for NoDialog {
         fn pick_folder(&self, _title: &str) -> Option<PathBuf> {
+            None
+        }
+
+        fn save_file(&self, _title: &str, _file_name: &str, _extension: &str) -> Option<PathBuf> {
             None
         }
     }

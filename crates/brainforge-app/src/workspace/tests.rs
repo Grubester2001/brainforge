@@ -9,6 +9,7 @@ use egui::{Key, Modifiers, Pos2, Role, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
+mod export;
 mod modules;
 
 use super::*;

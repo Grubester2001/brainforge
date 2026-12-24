@@ -11,6 +11,7 @@
 mod bookmarks;
 mod doc;
 mod explorer;
+mod export;
 mod lookup;
 mod modules;
 mod panes;
@@ -39,6 +40,7 @@ use egui::{
 use self::bookmarks::Bookmarks;
 use self::doc::NoteDoc;
 use self::explorer::Explorer;
+pub use self::export::{ExportFormat, ExportRequest};
 use self::lookup::{Lookup, Names};
 use self::modules::Chooser;
 use self::panes::{Pane, PaneId, PaneTree, SplitAxis, Tab, TabContent};
@@ -236,6 +238,8 @@ pub struct Workspace {
     recovery: Option<Recovery>,
     /// The open snapshot dialog.
     history: Option<History>,
+    /// A note export waiting for the app to ask where to save it.
+    export_request: Option<ExportRequest>,
     recent: Vec<VaultPath>,
     /// Saved layout, applied on the first frame (opening files needs the context).
     restore: Option<SavedWorkspace>,
@@ -328,6 +332,7 @@ impl Workspace {
             starting: true,
             recovery,
             history: None,
+            export_request: None,
             recent: Vec::new(),
             restore,
             error,
@@ -552,6 +557,8 @@ impl Workspace {
             Command::ShowOutline => self.show_view(SidebarView::Outline),
             Command::ShowLocalGraph => self.show_view(SidebarView::LocalGraph),
             Command::OpenGraph => self.open_graph(),
+            Command::ExportPdf => self.request_export(ExportFormat::Pdf),
+            Command::ExportHtml => self.request_export(ExportFormat::Html),
             Command::BookmarkFile => {
                 if let Some(path) = active_path {
                     self.toggle_bookmark(&path, None);

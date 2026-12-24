@@ -39,6 +39,8 @@ arboard = "3.7"
 # Vault engine and Markdown parsing.
 brainforge-core = { path = "../brainforge-core" }
 brainforge-markdown = { path = "../brainforge-markdown" }
+# Note export to standalone HTML and PDF.
+brainforge-export = { path = "../brainforge-export" }
 # Full-text search index and query language.
 brainforge-search = { path = "../brainforge-search" }
 # Platform config and data directories.

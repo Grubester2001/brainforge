@@ -11,6 +11,12 @@ All notable changes to BrainForge are recorded here. The format follows
 - Core modules, part two (Phase 7b):
   - File recovery: snapshots of a note's file before saves replace it, with an interval
     and retention period, stored outside the vault; a dialog to view and restore them.
+  - Export to PDF and HTML (new `brainforge-export` crate). HTML is one standalone file
+    (inline styles, images as data URIs, Mermaid as SVG, highlighted code). PDF is laid
+    out on A4 pages with egui's bundled fonts (with emoji fallback), with synthetic bold
+    and italic, clickable links, heading bookmarks, tables, callouts, code, images and
+    Mermaid diagrams, written with krilla. A 40-page note exports in ~30 ms.
+  - egui's monochrome emoji font is now bundled, so emoji also render in the editor.
 - Core modules, part one (Phase 7a). Each can be turned off in Settings > Core modules;
   a disabled module's commands leave the palette and do nothing from hotkeys.
   - Module settings per vault in `.brainforge/modules.toml`, seeded on first open from

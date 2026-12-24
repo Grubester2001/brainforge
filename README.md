@@ -37,6 +37,11 @@ vaults and edits notes in source, live preview or reading view.
   forces. The **local graph** in the right sidebar shows the active note's neighborhood,
   up to five links away.
 - **Embedded searches:** a ` ```query ` code block shows live results in reading view.
+- **Export to PDF or HTML** from the command palette. The HTML file stands alone: styles
+  are inline, images are embedded and Mermaid diagrams are SVG. The PDF is laid out on
+  A4 pages with the fonts BrainForge ships, so it looks the same on every computer, and
+  has clickable links and an outline of the headings. Embedded notes and images are
+  included, and unsaved edits are exported too.
 - **Core modules** can each be turned off in Settings > Core modules. Settings are kept
   per vault in `.brainforge/modules.toml`; a vault opened for the first time takes them
   from Obsidian's `.obsidian` settings, if it has them. Dates use Obsidian's (moment.js)
@@ -172,6 +177,13 @@ Core modules (`cargo bench -p brainforge-app --bench modules`):
 | Previous daily note among 13,650 files | ~1.1 ms |
 | Expand a 20-section template | ~0.04 ms |
 
+Export of a 100-section note, about 40 pages (`cargo bench -p brainforge-export`):
+
+| Format | Time |
+| --- | --- |
+| HTML | ~9 ms |
+| PDF | ~30 ms |
+
 Measured on a 20-thread x86-64 Windows desktop with a warm OS file cache.
 
 ## Platforms
@@ -207,6 +219,7 @@ cargo bench --workspace                      # run benchmarks
 | `brainforge-core` | Vault, note model, link graph, metadata cache |
 | `brainforge-markdown` | Obsidian-flavored Markdown parsing |
 | `brainforge-search` | Full-text search index and query language |
+| `brainforge-export` | Note export to standalone HTML and PDF |
 | `brainforge-plugin` | WASM plugin host and API |
 | `brainforge-app` | Desktop application (`brainforge` binary): picker, workspace, editor, viewers |
 | `brainforge-testkit` | Synthetic vault generator for tests and benchmarks |

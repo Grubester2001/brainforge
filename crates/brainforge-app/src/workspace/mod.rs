@@ -8,13 +8,18 @@
 //! One shared document holds each open note's text, shared by every tab showing it;
 //! each tab has its own cursor, scroll position and history.
 
+mod bases;
 mod bookmarks;
+mod canvas;
+mod converter;
 mod doc;
 mod explorer;
+mod export;
 mod lookup;
 mod modules;
 mod panes;
 mod persist;
+mod recovery;
 mod search;
 mod sidebar;
 mod switcher;
@@ -35,13 +40,18 @@ use egui::{
     Rect, RichText, Role, ScrollArea, TextEdit, Ui, ViewportBuilder, ViewportId, WidgetInfo, vec2,
 };
 
+use self::bases::{BaseAction, BaseView};
 use self::bookmarks::Bookmarks;
+use self::canvas::{CanvasAction, CanvasView};
+use self::converter::Converter;
 use self::doc::NoteDoc;
 use self::explorer::Explorer;
+pub use self::export::{ExportFormat, ExportRequest};
 use self::lookup::{Lookup, Names};
 use self::modules::Chooser;
 use self::panes::{Pane, PaneId, PaneTree, SplitAxis, Tab, TabContent};
 use self::persist::SavedWorkspace;
+use self::recovery::{History, Recovery};
 use self::search::SearchPane;
 use self::sidebar::{Panels, Sidebar, SidebarView};
 use self::switcher::Switcher;
@@ -230,6 +240,14 @@ pub struct Workspace {
     modules: ModuleSettings,
     /// True until the first frame has run the modules' startup actions.
     starting: bool,
+    /// Note snapshots (`None` without a cache folder to keep them in).
+    recovery: Option<Recovery>,
+    /// The open snapshot dialog.
+    history: Option<History>,
+    /// The open format converter.
+    converter: Option<Converter>,
+    /// A note export waiting for the app to ask where to save it.
+    export_request: Option<ExportRequest>,
     recent: Vec<VaultPath>,
     /// Saved layout, applied on the first frame (opening files needs the context).
     restore: Option<SavedWorkspace>,
@@ -283,6 +301,9 @@ impl Workspace {
         let search_folder = cache_path
             .as_deref()
             .map(|path| path.with_extension("search"));
+        let recovery = cache_path
+            .as_deref()
+            .map(|path| Recovery::open(&path.with_extension("recovery"), &modules.file_recovery));
         let search = SearchService::start(root, search_folder.as_deref())?;
         search.sync(&vault);
         let queries = QueryBlocks::new(search.handle().clone());
@@ -317,6 +338,10 @@ impl Workspace {
             dialog: None,
             modules,
             starting: true,
+            recovery,
+            history: None,
+            converter: None,
+            export_request: None,
             recent: Vec::new(),
             restore,
             error,
@@ -359,13 +384,21 @@ impl Workspace {
             .flat_map(|pane| &pane.tabs)
             .any(|tab| match &tab.content {
                 TabContent::Note(view) => editor_id(view.editor.view()) == focused,
-                TabContent::Empty | TabContent::File(_) | TabContent::Graph(_) => false,
+                TabContent::Empty
+                | TabContent::File(_)
+                | TabContent::Graph(_)
+                | TabContent::Base(_)
+                | TabContent::Canvas(_) => false,
             })
     }
 
     /// True while a popup (quick switcher, chooser or dialog) takes the keyboard.
     pub fn modal_open(&self) -> bool {
-        self.switcher.is_some() || self.chooser.is_some() || self.dialog.is_some()
+        self.switcher.is_some()
+            || self.chooser.is_some()
+            || self.dialog.is_some()
+            || self.history.is_some()
+            || self.converter.is_some()
     }
 
     /// Open a file.
@@ -538,6 +571,8 @@ impl Workspace {
             Command::ShowOutline => self.show_view(SidebarView::Outline),
             Command::ShowLocalGraph => self.show_view(SidebarView::LocalGraph),
             Command::OpenGraph => self.open_graph(),
+            Command::ExportPdf => self.request_export(ExportFormat::Pdf),
+            Command::ExportHtml => self.request_export(ExportFormat::Html),
             Command::BookmarkFile => {
                 if let Some(path) = active_path {
                     self.toggle_bookmark(&path, None);
@@ -615,6 +650,8 @@ impl Workspace {
         self.hover_preview(&ctx, io.code_theme, hover);
         self.show_switcher(&ctx, &mut actions);
         self.show_chooser(&ctx);
+        self.show_history(&ctx);
+        self.show_converter(&ctx);
         self.show_dialog(&ctx);
         for action in actions {
             self.apply(&ctx, action, io.opener);
@@ -706,6 +743,13 @@ impl Workspace {
         if !doc.is_dirty() {
             return;
         }
+        // A conflict keeps both versions anyway; otherwise the file is about to change.
+        if !doc.conflict {
+            self.snapshot_before_save(path);
+        }
+        let Some(doc) = self.docs.get_mut(path) else {
+            return;
+        };
         let result = if doc.conflict && force {
             doc.save_conflicted_copy(&mut self.vault, path)
         } else {
@@ -730,6 +774,14 @@ impl Workspace {
     }
 
     fn content_for(&mut self, ctx: &Context, tab_id: u64, path: &VaultPath) -> Result<TabContent> {
+        if self.modules.bases.enabled && path.extension() == Some("base") {
+            let source = self.vault.read_text(path)?;
+            return Ok(TabContent::Base(Box::new(BaseView::new(source))));
+        }
+        if self.modules.canvas.enabled && path.extension() == Some("canvas") {
+            let source = self.vault.read_text(path)?;
+            return Ok(TabContent::Canvas(Box::new(CanvasView::new(source))));
+        }
         if !path.is_markdown() {
             return Ok(TabContent::File(FileView::open(
                 ctx,
@@ -1567,6 +1619,22 @@ impl Workspace {
                 }
             }
             (_, None) => empty_pane(ui, pane_id, Some(pane.active), actions),
+            (TabContent::Canvas(view), Some(path)) => {
+                let shown = view.show(ui, &self.vault, &self.root, &path, self.generation);
+                match shown {
+                    Some(CanvasAction::Open(path, how)) => actions.push(Action::Open { path, how }),
+                    Some(CanvasAction::OpenUrl(url)) => (io.opener)(&url),
+                    Some(CanvasAction::Save(json)) => self.save_canvas(&path, &json),
+                    None => {}
+                }
+            }
+            (TabContent::Base(view), Some(path)) => {
+                match view.show(ui, &self.vault, &path, self.generation, tab.id) {
+                    Some(BaseAction::Open(path, how)) => actions.push(Action::Open { path, how }),
+                    Some(BaseAction::Save(text)) => self.save_base(&path, &text),
+                    None => {}
+                }
+            }
             (TabContent::Empty, Some(path)) => {
                 ui.weak(format!("{path} could not be opened."));
             }

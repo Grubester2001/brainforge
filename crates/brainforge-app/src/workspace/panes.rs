@@ -4,6 +4,8 @@ use brainforge_core::VaultPath;
 use egui::{CursorIcon, Id, Rect, Sense, Ui, UiBuilder, pos2};
 use serde::{Deserialize, Serialize};
 
+use super::bases::BaseView;
+use super::canvas::CanvasView;
 use crate::editor::{EditorMode, EditorState};
 use crate::graph::GraphView;
 use crate::media::FileView;
@@ -113,6 +115,10 @@ pub enum TabContent {
     File(FileView),
     /// The graph of the whole vault.
     Graph(Box<GraphView>),
+    /// A database view (`.base` file).
+    Base(Box<BaseView>),
+    /// A canvas (`.canvas` file).
+    Canvas(Box<CanvasView>),
 }
 
 /// A tab in a pane.
@@ -143,7 +149,11 @@ impl Tab {
     pub fn note_view(&mut self) -> Option<&mut NoteView> {
         match &mut self.content {
             TabContent::Note(view) => Some(view),
-            TabContent::Empty | TabContent::File(_) | TabContent::Graph(_) => None,
+            TabContent::Empty
+            | TabContent::File(_)
+            | TabContent::Graph(_)
+            | TabContent::Base(_)
+            | TabContent::Canvas(_) => None,
         }
     }
 }

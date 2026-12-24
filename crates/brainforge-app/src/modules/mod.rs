@@ -1,11 +1,13 @@
 //! Core feature modules (daily and periodic notes, templates, unique notes, random
-//! note, word count, slash commands, note composer), each of which can be turned off.
+//! note, word count, slash commands, note composer, file recovery, format converter,
+//! bases, canvas), each of which can be turned off.
 //!
 //! Module settings belong to the vault and live in `.brainforge/modules.toml`. A vault
 //! without that file starts from Obsidian's settings for the same features
 //! (`.obsidian/core-plugins.json`, `daily-notes.json`, `templates.json`,
 //! `zk-prefixer.json`), so folders and formats carry over.
 
+pub mod converter;
 pub mod dates;
 pub mod templates;
 
@@ -40,11 +42,19 @@ pub enum Module {
     SlashCommands,
     /// Merge notes and extract a selection into a new note.
     NoteComposer,
+    /// Snapshots of notes before they are saved over, and a restore dialog.
+    FileRecovery,
+    /// Rewrite notes from other apps' Markdown into Obsidian's.
+    FormatConverter,
+    /// Database views: `.base` files shown as tables of notes.
+    Bases,
+    /// Canvases: `.canvas` files of cards and edges.
+    Canvas,
 }
 
 impl Module {
     /// Every module, in settings order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 12] = [
         Self::DailyNotes,
         Self::PeriodicNotes,
         Self::Templates,
@@ -53,6 +63,10 @@ impl Module {
         Self::WordCount,
         Self::SlashCommands,
         Self::NoteComposer,
+        Self::FileRecovery,
+        Self::FormatConverter,
+        Self::Bases,
+        Self::Canvas,
     ];
 
     /// Name shown in settings.
@@ -66,6 +80,10 @@ impl Module {
             Self::WordCount => "Word count",
             Self::SlashCommands => "Slash commands",
             Self::NoteComposer => "Note composer",
+            Self::FileRecovery => "File recovery",
+            Self::FormatConverter => "Format converter",
+            Self::Bases => "Bases (database views)",
+            Self::Canvas => "Canvas",
         }
     }
 
@@ -79,6 +97,10 @@ impl Module {
             Self::WordCount => Some("word-count"),
             Self::SlashCommands => Some("slash-command"),
             Self::NoteComposer => Some("note-composer"),
+            Self::FileRecovery => Some("file-recovery"),
+            Self::FormatConverter => Some("markdown-importer"),
+            Self::Bases => Some("bases"),
+            Self::Canvas => Some("canvas"),
             Self::PeriodicNotes => None,
         }
     }
@@ -96,6 +118,10 @@ impl Module {
             Command::UniqueNote => Some(Self::UniqueNotes),
             Command::RandomNote => Some(Self::RandomNote),
             Command::MergeNote | Command::ExtractSelection => Some(Self::NoteComposer),
+            Command::FileRecovery => Some(Self::FileRecovery),
+            Command::FormatConverter => Some(Self::FormatConverter),
+            Command::NewBase => Some(Self::Bases),
+            Command::NewCanvas => Some(Self::Canvas),
             _ => None,
         }
     }
@@ -244,6 +270,28 @@ impl Default for UniqueNotes {
     }
 }
 
+/// File recovery settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FileRecovery {
+    /// Turned on.
+    pub enabled: bool,
+    /// Least time between two snapshots of one note, in minutes (0: every save).
+    pub interval_minutes: u32,
+    /// Snapshots older than this many days are deleted when the vault opens.
+    pub keep_days: u32,
+}
+
+impl Default for FileRecovery {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            interval_minutes: 5,
+            keep_days: 7,
+        }
+    }
+}
+
 /// A module with nothing to set but on or off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -283,6 +331,14 @@ pub struct ModuleSettings {
     pub slash_commands: Toggle,
     /// Note composer.
     pub note_composer: Toggle,
+    /// File recovery.
+    pub file_recovery: FileRecovery,
+    /// Format converter.
+    pub format_converter: Toggle,
+    /// Bases.
+    pub bases: Toggle,
+    /// Canvas.
+    pub canvas: Toggle,
 }
 
 impl Default for ModuleSettings {
@@ -296,6 +352,10 @@ impl Default for ModuleSettings {
             word_count: Toggle::ON,
             slash_commands: Toggle::OFF,
             note_composer: Toggle::ON,
+            file_recovery: FileRecovery::default(),
+            format_converter: Toggle::OFF,
+            bases: Toggle::ON,
+            canvas: Toggle::ON,
         }
     }
 }
@@ -388,6 +448,10 @@ impl ModuleSettings {
             Module::WordCount => self.word_count.enabled,
             Module::SlashCommands => self.slash_commands.enabled,
             Module::NoteComposer => self.note_composer.enabled,
+            Module::FileRecovery => self.file_recovery.enabled,
+            Module::FormatConverter => self.format_converter.enabled,
+            Module::Bases => self.bases.enabled,
+            Module::Canvas => self.canvas.enabled,
         }
     }
 
@@ -407,6 +471,10 @@ impl ModuleSettings {
             Module::WordCount => &mut self.word_count.enabled,
             Module::SlashCommands => &mut self.slash_commands.enabled,
             Module::NoteComposer => &mut self.note_composer.enabled,
+            Module::FileRecovery => &mut self.file_recovery.enabled,
+            Module::FormatConverter => &mut self.format_converter.enabled,
+            Module::Bases => &mut self.bases.enabled,
+            Module::Canvas => &mut self.canvas.enabled,
         }
     }
 

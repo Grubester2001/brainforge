@@ -37,6 +37,11 @@ vaults and edits notes in source, live preview or reading view.
   forces. The **local graph** in the right sidebar shows the active note's neighborhood,
   up to five links away.
 - **Embedded searches:** a ` ```query ` code block shows live results in reading view.
+- **Export to PDF or HTML** from the command palette. The HTML file stands alone: styles
+  are inline, images are embedded and Mermaid diagrams are SVG. The PDF is laid out on
+  A4 pages with the fonts BrainForge ships, so it looks the same on every computer, and
+  has clickable links and an outline of the headings. Embedded notes and images are
+  included, and unsaved edits are exported too.
 - **Core modules** can each be turned off in Settings > Core modules. Settings are kept
   per vault in `.brainforge/modules.toml`; a vault opened for the first time takes them
   from Obsidian's `.obsidian` settings, if it has them. Dates use Obsidian's (moment.js)
@@ -54,6 +59,29 @@ vaults and edits notes in source, live preview or reading view.
     command from the editor.
   - **Note composer:** merge the current note into another note (links to it are
     redirected), or move the selection into a new note and leave a link in its place.
+  - **File recovery:** before a save replaces a note's file, the old version is kept as
+    a snapshot (at most one every five minutes per note, kept for seven days). "Open
+    saved snapshots" shows them and restores one as an edit that can be undone.
+    Snapshots are stored beside the metadata cache, outside the vault.
+  - **Format converter** (off by default): rewrites notes written in other apps into
+    Obsidian's Markdown: Bear `::highlights::` and Roam `^^highlights^^` to `==text==`,
+    Roam `{{[[TODO]]}}` tasks to checkboxes, Roam `#[[multi word]]` tags to
+    `#multi-word`, Markdown links to vault files to wikilinks, and Zettelkasten
+    `[[ID]]` links to `[[ID Title]]`. Preview shows which notes would change; code is
+    never touched, and each note's old text is kept as a file recovery snapshot.
+  - **Bases (database views):** a `.base` file opens as a table of the vault's files,
+    filtered and sorted by their properties, in Obsidian's Bases format: filter groups
+    (`and`, `or`, `not`), expressions such as `file.hasTag("book") && rating >= 4` or
+    `due < today()`, formulas, display names, and several views with columns, sort and
+    limit. Click a header to sort, a name to open the file; "Edit" changes the YAML in
+    place. "Create new base" starts one listing every note, newest first.
+  - **Canvas:** `.canvas` files ([JSON Canvas 1.0](https://jsoncanvas.org), as Obsidian
+    writes them) open as boards of text, file, link and group cards joined by arrows.
+    Drag the background to pan and scroll to zoom; drag cards to move them (groups carry
+    the cards inside), the corner grip to resize, and a side handle onto another card
+    to join them. Double-click the background for a new text card, a text card to edit
+    it, a file card to open the file. Delete removes the selected card or arrow. Fields
+    other apps store are kept when the file is saved.
 - **Command palette (Ctrl+P)** lists every action. **Hotkeys** can be changed in Settings,
   which warns when two commands share a shortcut.
 - **Themes:** dark (default), light, dark blue and gray, in Settings. Ctrl+scroll zooms.
@@ -167,6 +195,25 @@ Core modules (`cargo bench -p brainforge-app --bench modules`):
 | --- | --- |
 | Previous daily note among 13,650 files | ~1.1 ms |
 | Expand a 20-section template | ~0.04 ms |
+| Convert a 100-section note (format converter) | ~0.5 ms |
+
+Bases (`cargo bench -p brainforge-app --bench bases`): the rows of a filtered, sorted base
+over 10,000 notes take ~4 ms, recomputed only when the vault changes.
+
+Canvas with 2,000 cards and 1,999 arrows (`cargo bench -p brainforge-app --bench canvas`):
+
+| Work | Time |
+| --- | --- |
+| Read the file | ~2.1 ms |
+| Write the file (after each change) | ~1.7 ms |
+| Card and arrow under the pointer | ~0.1 ms |
+
+Export of a 100-section note, about 40 pages (`cargo bench -p brainforge-export`):
+
+| Format | Time |
+| --- | --- |
+| HTML | ~9 ms |
+| PDF | ~30 ms |
 
 Measured on a 20-thread x86-64 Windows desktop with a warm OS file cache.
 
@@ -203,6 +250,7 @@ cargo bench --workspace                      # run benchmarks
 | `brainforge-core` | Vault, note model, link graph, metadata cache |
 | `brainforge-markdown` | Obsidian-flavored Markdown parsing |
 | `brainforge-search` | Full-text search index and query language |
+| `brainforge-export` | Note export to standalone HTML and PDF |
 | `brainforge-plugin` | WASM plugin host and API |
 | `brainforge-app` | Desktop application (`brainforge` binary): picker, workspace, editor, viewers |
 | `brainforge-testkit` | Synthetic vault generator for tests and benchmarks |

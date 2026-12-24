@@ -9,6 +9,9 @@ use egui::{Key, Modifiers, Pos2, Role, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
+mod bases;
+mod canvas;
+mod export;
 mod modules;
 
 use super::*;
@@ -50,8 +53,20 @@ fn fixture() -> Fixture {
     }
 }
 
+/// Seconds kittest advances per frame by default.
+const STEP_SECONDS: f32 = 0.25;
+
 /// A workspace drawn every frame, with hotkeys dispatched as the app does.
 fn harness(fixture: &Fixture, clipboard: FakeClipboard) -> Harness<'static, Workspace> {
+    harness_stepped(fixture, clipboard, STEP_SECONDS)
+}
+
+/// [`harness`] with `step_seconds` per frame (short enough for double clicks).
+fn harness_stepped(
+    fixture: &Fixture,
+    clipboard: FakeClipboard,
+    step_seconds: f32,
+) -> Harness<'static, Workspace> {
     let workspace = Workspace::open(fixture.vault.path(), None).unwrap();
     let opened = Rc::clone(&fixture.opened);
     let mut clipboard = clipboard;
@@ -62,6 +77,7 @@ fn harness(fixture: &Fixture, clipboard: FakeClipboard) -> Harness<'static, Work
         // The 500 ms poll timer and background searches can each add a repaint on a
         // slow machine; allow enough frames for those to settle.
         .with_max_steps(16)
+        .with_step_dt(step_seconds)
         .build_ui_state(
             move |ui, workspace: &mut Workspace| {
                 let ctx = ui.ctx().clone();
@@ -873,7 +889,13 @@ fn graph_tab(workspace: &Workspace) -> &GraphView {
     let pane = workspace.pane(workspace.active_pane).unwrap();
     match &pane.active_tab().unwrap().content {
         TabContent::Graph(graph) => graph,
-        TabContent::Empty | TabContent::Note(_) | TabContent::File(_) => panic!("not a graph tab"),
+        TabContent::Empty
+        | TabContent::Note(_)
+        | TabContent::File(_)
+        | TabContent::Base(_)
+        | TabContent::Canvas(_) => {
+            panic!("not a graph tab")
+        }
     }
 }
 

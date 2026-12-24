@@ -12,6 +12,15 @@ use crate::app::APP_NAME;
 pub trait FolderDialog {
     /// Ask the user for a folder; `None` if they cancel.
     fn pick_folder(&self, title: &str) -> Option<PathBuf>;
+
+    /// Ask the user where to save a file; `None` if they cancel.
+    ///
+    /// # Arguments
+    ///
+    /// * `title` - Dialog title
+    /// * `file_name` - Suggested file name
+    /// * `extension` - The file type, without the dot (offered as the only filter)
+    fn save_file(&self, title: &str, file_name: &str, extension: &str) -> Option<PathBuf>;
 }
 
 /// The platform's folder dialog.
@@ -21,6 +30,14 @@ pub struct NativeFolderDialog;
 impl FolderDialog for NativeFolderDialog {
     fn pick_folder(&self, title: &str) -> Option<PathBuf> {
         rfd::FileDialog::new().set_title(title).pick_folder()
+    }
+
+    fn save_file(&self, title: &str, file_name: &str, extension: &str) -> Option<PathBuf> {
+        rfd::FileDialog::new()
+            .set_title(title)
+            .set_file_name(file_name)
+            .add_filter(extension.to_uppercase(), &[extension])
+            .save_file()
     }
 }
 
@@ -183,6 +200,10 @@ mod tests {
     impl FolderDialog for FakeDialog {
         fn pick_folder(&self, _title: &str) -> Option<PathBuf> {
             self.0.borrow_mut().pop()
+        }
+
+        fn save_file(&self, _title: &str, _file_name: &str, _extension: &str) -> Option<PathBuf> {
+            None
         }
     }
 

@@ -8,6 +8,29 @@ All notable changes to BrainForge are recorded here. The format follows
 
 ### Added
 
+- Core modules, part two (Phase 7b):
+  - File recovery: snapshots of a note's file before saves replace it, with an interval
+    and retention period, stored outside the vault; a dialog to view and restore them.
+  - Export to PDF and HTML (new `brainforge-export` crate). HTML is one standalone file
+    (inline styles, images as data URIs, Mermaid as SVG, highlighted code). PDF is laid
+    out on A4 pages with egui's bundled fonts (with emoji fallback), with synthetic bold
+    and italic, clickable links, heading bookmarks, tables, callouts, code, images and
+    Mermaid diagrams, written with krilla. A 40-page note exports in ~30 ms.
+  - Format converter (off by default): Bear and Roam highlights, Roam tasks and tags,
+    Markdown links to wikilinks and Zettelkasten ID links, with a preview. Code and
+    frontmatter are left alone, notes are converted in parallel, and old texts are kept
+    as file recovery snapshots.
+  - Bases (database views): `.base` files as tables of files filtered and sorted by
+    properties, with Obsidian's filter groups, an expression language (file, note and
+    formula properties, methods, comparisons, arithmetic, `today()`), formulas, display
+    names and multiple views. Header sorting, row links, in-place YAML editing and a
+    "Create new base" command. Rows are computed in parallel (~4 ms for 10,000 notes).
+  - Canvas: JSON Canvas 1.0 `.canvas` boards with text, file (note previews and
+    images), link and group cards and arrows. Pan, zoom, move (groups carry their
+    cards), resize, join cards from side handles, add and edit text cards in place,
+    open file and link cards, delete. Unknown fields round-trip unchanged.
+  - `Vault::wikilink_path`: the path part of a wikilink in the vault's link format.
+  - egui's monochrome emoji font is now bundled, so emoji also render in the editor.
 - Core modules, part one (Phase 7a). Each can be turned off in Settings > Core modules;
   a disabled module's commands leave the palette and do nothing from hotkeys.
   - Module settings per vault in `.brainforge/modules.toml`, seeded on first open from

@@ -5,7 +5,7 @@ use chrono::Local;
 use super::*;
 use crate::editor::buffer::Selection;
 use crate::modules::dates::format_date;
-use crate::modules::{month_start, week_start};
+use crate::modules::{Module, month_start, week_start};
 
 /// `format` applied to the current local time (what the modules call "now").
 fn now_as(format: &str) -> String {
@@ -339,4 +339,139 @@ fn module_switches_are_saved_from_the_settings_panel() {
     let saved = ModuleSettings::load(&harness.state().vault).unwrap();
     assert!(saved.random_note.enabled);
     assert_eq!(saved, harness.state().modules);
+}
+
+/// Keep the workspace's snapshots in `folder`, one per save.
+fn record_snapshots(workspace: &mut Workspace, folder: &std::path::Path) {
+    workspace.modules.file_recovery.interval_minutes = 0;
+    workspace.recovery = Some(super::super::recovery::Recovery::open(
+        folder,
+        &workspace.modules.file_recovery,
+    ));
+}
+
+#[test]
+fn saves_keep_snapshots_that_can_be_restored() {
+    // Arrange
+    let fixture = fixture();
+    let snapshots = tempfile::tempdir().unwrap();
+    let mut harness = harness(&fixture, FakeClipboard::default());
+    record_snapshots(harness.state_mut(), snapshots.path());
+    open(&mut harness, "Other.md");
+    let original = read(&fixture, "Other.md");
+
+    // Act
+    type_into_editor(&mut harness, "X");
+    run(&mut harness, Command::Save);
+    type_into_editor(&mut harness, "Y");
+    run(&mut harness, Command::Save);
+    run(&mut harness, Command::FileRecovery);
+    harness.get_by_label("Snapshots of Other");
+    let first = harness.get_by_label("Restore").rect();
+    harness.run();
+    // The dialog keeps its size from frame to frame.
+    assert_eq!(harness.get_by_label("Restore").rect(), first);
+    harness.get_by_label("Restore").click();
+    harness.run();
+
+    // Assert: the newest snapshot is the file as the second save found it.
+    let store = crate::recovery::SnapshotStore::new(snapshots.path());
+    assert_eq!(store.list(&path("Other.md")).unwrap().len(), 2);
+    assert_eq!(
+        harness.state().active_text().unwrap(),
+        format!("X{original}")
+    );
+    assert!(!harness.state().modal_open());
+    run(&mut harness, Command::Undo);
+    assert_eq!(
+        harness.state().active_text().unwrap(),
+        format!("XY{original}")
+    );
+}
+
+#[test]
+fn snapshots_wait_for_the_interval_and_stop_when_disabled() {
+    // Arrange
+    let fixture = fixture();
+    let snapshots = tempfile::tempdir().unwrap();
+    let mut harness = harness(&fixture, FakeClipboard::default());
+    record_snapshots(harness.state_mut(), snapshots.path());
+    harness.state_mut().modules.file_recovery.interval_minutes = 5;
+    open(&mut harness, "Other.md");
+    let store = crate::recovery::SnapshotStore::new(snapshots.path());
+
+    // Act
+    type_into_editor(&mut harness, "X");
+    run(&mut harness, Command::Save);
+    type_into_editor(&mut harness, "Y");
+    run(&mut harness, Command::Save);
+    let within_interval = store.list(&path("Other.md")).unwrap().len();
+    harness.state_mut().modules.file_recovery.enabled = false;
+    open(&mut harness, "Home.md");
+    type_into_editor(&mut harness, "Z");
+    run(&mut harness, Command::Save);
+    run(&mut harness, Command::FileRecovery);
+
+    // Assert
+    assert_eq!(within_interval, 1);
+    assert!(store.list(&path("Home.md")).unwrap().is_empty());
+    assert!(!harness.state().modal_open());
+}
+
+#[test]
+fn converter_previews_then_rewrites_notes_and_keeps_snapshots() {
+    // Arrange
+    let fixture = fixture();
+    let snapshots = tempfile::tempdir().unwrap();
+    fs::write(
+        fixture.vault.path().join("Roam.md"),
+        "{{[[TODO]]}} read ^^this^^ [home](Home.md) `::code::`\n",
+    )
+    .unwrap();
+    let mut harness = harness(&fixture, FakeClipboard::default());
+    record_snapshots(harness.state_mut(), snapshots.path());
+    harness
+        .state_mut()
+        .modules
+        .set_enabled(Module::FormatConverter, true);
+    open(&mut harness, "Roam.md");
+
+    // Act
+    run(&mut harness, Command::FormatConverter);
+    harness.get_by_label("Preview").click();
+    harness.run();
+    harness.get_by_label("1 notes, 3 changes");
+    let untouched = read(&fixture, "Roam.md");
+    harness.get_by_label("Convert").click();
+    harness.run();
+    harness.get_by_label("Converted 1 notes");
+    harness.get_by_label("Close").click();
+    harness.run();
+
+    // Assert
+    let expected = "- [ ] read ==this== [[Home|home]] `::code::`\n";
+    assert_eq!(
+        untouched,
+        "{{[[TODO]]}} read ^^this^^ [home](Home.md) `::code::`\n"
+    );
+    assert_eq!(read(&fixture, "Roam.md"), expected);
+    assert_eq!(harness.state().active_text().unwrap(), expected);
+    let store = crate::recovery::SnapshotStore::new(snapshots.path());
+    let kept = store.list(&path("Roam.md")).unwrap();
+    assert_eq!(store.read(&kept[0]).unwrap(), untouched);
+    assert!(!harness.state().modal_open());
+}
+
+#[test]
+fn converter_is_off_by_default() {
+    // Arrange
+    let fixture = fixture();
+    let mut harness = harness(&fixture, FakeClipboard::default());
+
+    // Act
+    run(&mut harness, Command::FormatConverter);
+
+    // Assert
+    assert!(!harness.state().command_available(Command::FormatConverter));
+    assert!(!harness.state().modal_open());
 }

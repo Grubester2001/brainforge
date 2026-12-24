@@ -5,7 +5,9 @@ use std::cell::OnceCell;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use brainforge_core::{Vault, VaultPath};
+use brainforge_core::{Vault, VaultFs, VaultPath};
+use brainforge_export::{Image, ImageFormat, Resolver};
+use brainforge_markdown::parse_document;
 
 use super::util::split_target;
 use crate::commands::Command;
@@ -13,7 +15,7 @@ use crate::editor::{CompletionKind, CompletionSource, EmbedResolver};
 use crate::fuzzy::rank;
 use crate::media::file_uri;
 use crate::modules::ModuleSettings;
-use crate::reading::ReadingResolver;
+use crate::reading::{ReadingResolver, section};
 use crate::search::{QueryBlock, QueryBlocks};
 
 /// Autocomplete candidates, built once per vault change.
@@ -121,6 +123,35 @@ impl ReadingResolver for Lookup<'_> {
 
     fn query(&self, ctx: &egui::Context, source: &str) -> QueryBlock {
         self.queries.get(ctx, source)
+    }
+}
+
+impl Resolver for Lookup<'_> {
+    fn image(&self, target: &str) -> Option<Image> {
+        let path = self.resolve(target)?;
+        let (_, extension) = path.file_name().rsplit_once('.')?;
+        Some(Image {
+            format: ImageFormat::from_extension(extension)?,
+            bytes: self.vault.fs().read(path).ok()?,
+        })
+    }
+
+    fn note(&self, target: &str) -> Option<String> {
+        let (name, subpath) = split_target(target);
+        let text = if name.is_empty() {
+            self.current_text?.to_owned()
+        } else {
+            self.vault.read_text(self.resolve(name)?).ok()?
+        };
+        if subpath.is_none() {
+            return Some(text);
+        }
+        // A section is a run of consecutive blocks: cut its source out of the note.
+        let document = parse_document(&text);
+        let blocks = section(document.blocks(), subpath.as_ref());
+        let start = blocks.first()?.span().start;
+        let end = blocks.last()?.span().end;
+        text.get(start..end).map(str::to_owned)
     }
 }
 

@@ -1,0 +1,37 @@
+[package]
+name = "brainforge-export"
+description = "Export BrainForge notes to standalone HTML and PDF."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# Image embeds as data URIs in HTML.
+base64 = "0.22.1"
+# Note parsing, syntax highlighting, Mermaid and HTML sanitizing.
+brainforge-markdown = { path = "../brainforge-markdown" }
+# The fonts egui ships with (sans, monospace, emoji), embedded in PDFs.
+epaint_default_fonts = { version = "0.38.1", features = ["monochrome_emoji_fonts"] }
+# Pure-Rust PDF writer: pages, text, images, links and outline.
+krilla = { version = "0.8.2", default-features = false, features = ["raster-images"] }
+# Draws Mermaid diagrams (SVG) into PDFs (the version egui_extras already uses).
+resvg = { version = "0.50.0", default-features = false, features = ["text"] }
+# Glyph coverage and advance widths for line breaking (the version krilla uses).
+skrifa = "0.42.0"
+thiserror = "2.0.21"
+
+[dev-dependencies]
+# Benchmarks (`cargo bench`).
+criterion = "0.8.2"
+# Reads exported PDFs back in tests.
+hayro = "0.10"
+
+[[bench]]
+name = "export"
+harness = false

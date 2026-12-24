@@ -5,6 +5,8 @@
 
 pub mod app;
 pub mod attachments;
+pub mod bases;
+pub mod canvas;
 pub mod commands;
 pub mod config;
 pub mod diagrams;
@@ -18,6 +20,7 @@ pub mod modules;
 pub mod palette;
 pub mod picker;
 pub mod reading;
+pub mod recovery;
 pub mod search;
 pub mod theme;
 pub mod workspace;

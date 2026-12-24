@@ -17,6 +17,14 @@ name = "brainforge"
 path = "src/main.rs"
 
 [[bench]]
+name = "bases"
+harness = false
+
+[[bench]]
+name = "canvas"
+harness = false
+
+[[bench]]
 name = "editor"
 harness = false
 
@@ -39,6 +47,8 @@ arboard = "3.7"
 # Vault engine and Markdown parsing.
 brainforge-core = { path = "../brainforge-core" }
 brainforge-markdown = { path = "../brainforge-markdown" }
+# Note export to standalone HTML and PDF.
+brainforge-export = { path = "../brainforge-export" }
 # Full-text search index and query language.
 brainforge-search = { path = "../brainforge-search" }
 # Platform config and data directories.
@@ -69,6 +79,10 @@ ropey = { version = "1.6.1", default-features = false, features = ["simd", "cr_l
 serde = { version = "1.0.230", features = ["derive"] }
 # Bookmarks (`.obsidian/bookmarks.json`) and the saved workspace layout.
 serde_json = "1.0.157"
+# Database view (`.base`) files.
+serde_yaml_ng = "0.10.0"
+# Error types of the base engine.
+thiserror = "2.0.21"
 toml = "1.2.3"
 # Structured logging to a rolling file.
 tracing = "0.1.44"

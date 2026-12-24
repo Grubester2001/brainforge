@@ -14,6 +14,7 @@ pub mod graph;
 pub mod icons;
 pub mod logging;
 pub mod media;
+pub mod modules;
 pub mod palette;
 pub mod picker;
 pub mod reading;

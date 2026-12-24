@@ -746,6 +746,7 @@ dependencies = [
  "brainforge-core",
  "brainforge-markdown",
  "brainforge-search",
+ "chrono",
  "criterion",
  "directories",
  "eframe",

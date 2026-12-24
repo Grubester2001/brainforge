@@ -8,9 +8,11 @@ use std::path::Path;
 use brainforge_core::{Vault, VaultPath};
 
 use super::util::split_target;
+use crate::commands::Command;
 use crate::editor::{CompletionKind, CompletionSource, EmbedResolver};
 use crate::fuzzy::rank;
 use crate::media::file_uri;
+use crate::modules::ModuleSettings;
 use crate::reading::ReadingResolver;
 use crate::search::{QueryBlock, QueryBlocks};
 
@@ -62,6 +64,8 @@ pub struct Lookup<'a> {
     pub current_text: Option<&'a str>,
     /// Results of embedded `query` blocks.
     pub queries: &'a QueryBlocks,
+    /// Which modules are on (slash commands, and the commands they offer).
+    pub modules: &'a ModuleSettings,
 }
 
 impl Lookup<'_> {
@@ -73,10 +77,21 @@ impl Lookup<'_> {
 
 impl CompletionSource for Lookup<'_> {
     fn complete(&self, kind: CompletionKind, query: &str, limit: usize) -> Vec<String> {
-        let names = self.names.get_or_init(|| Names::build(self.vault));
         let candidates = match kind {
-            CompletionKind::Note => &names.notes,
-            CompletionKind::Tag => &names.tags,
+            CompletionKind::Command => {
+                if !self.modules.slash_commands.enabled {
+                    return Vec::new();
+                }
+                let available = Command::ALL
+                    .iter()
+                    .filter(|command| !command.is_app_command() && self.modules.allows(**command));
+                return rank(available, |command| command.name(), query, limit)
+                    .into_iter()
+                    .map(|(command, _)| command.name().to_owned())
+                    .collect();
+            }
+            CompletionKind::Note => &self.names.get_or_init(|| Names::build(self.vault)).notes,
+            CompletionKind::Tag => &self.names.get_or_init(|| Names::build(self.vault)).tags,
         };
         rank(candidates.iter(), |name| name.as_str(), query, limit)
             .into_iter()
@@ -125,6 +140,11 @@ mod tests {
         let vault = Vault::open(folder.path(), None).unwrap();
         let note = VaultPath::new("Home.md").unwrap();
         let names = OnceCell::new();
+        let modules = ModuleSettings::default();
+        let mut slash = ModuleSettings::default();
+        slash.slash_commands.enabled = true;
+        let mut slash_without_daily = slash.clone();
+        slash_without_daily.daily_notes.enabled = false;
         let service = crate::search::SearchService::start(folder.path(), None).unwrap();
         let queries = QueryBlocks::new(service.handle().clone());
         let lookup = Lookup {
@@ -134,6 +154,7 @@ mod tests {
             names: &names,
             current_text: Some("self"),
             queries: &queries,
+            modules: &modules,
         };
 
         assert_eq!(lookup.complete(CompletionKind::Note, "hme", 8), ["Home"]);
@@ -148,5 +169,30 @@ mod tests {
         assert_eq!(lookup.note_text("").as_deref(), Some("self"));
         assert_eq!(lookup.note_text("Other#x").as_deref(), Some("[[Home]]"));
         assert!(EmbedResolver::image_uri(&lookup, "missing.png").is_none());
+        assert!(
+            lookup
+                .complete(CompletionKind::Command, "daily", 8)
+                .is_empty()
+        );
+
+        let lookup = Lookup {
+            modules: &slash,
+            ..lookup
+        };
+        let daily = lookup.complete(CompletionKind::Command, "today daily", 8);
+        assert_eq!(
+            daily.first().map(String::as_str),
+            Some("Open today's daily note")
+        );
+        let lookup = Lookup {
+            modules: &slash_without_daily,
+            ..lookup
+        };
+        assert!(
+            !lookup
+                .complete(CompletionKind::Command, "today daily", 8)
+                .iter()
+                .any(|name| name == "Open today's daily note")
+        );
     }
 }

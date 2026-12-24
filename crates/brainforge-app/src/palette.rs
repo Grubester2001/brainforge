@@ -241,11 +241,17 @@ impl CommandPalette {
     ///
     /// * `ctx` - The egui context
     /// * `hotkeys` - Shown next to each command
+    /// * `available` - False for commands to leave out (those of disabled modules)
     ///
     /// # Returns
     ///
     /// The command to run, if one was chosen
-    pub fn show(&mut self, ctx: &Context, hotkeys: &Hotkeys) -> Option<Command> {
+    pub fn show(
+        &mut self,
+        ctx: &Context,
+        hotkeys: &Hotkeys,
+        available: impl Fn(Command) -> bool,
+    ) -> Option<Command> {
         if !self.open {
             return None;
         }
@@ -253,9 +259,18 @@ impl CommandPalette {
             let rest = Command::ALL
                 .iter()
                 .filter(|command| !self.recent.contains(command));
-            self.recent.iter().chain(rest).copied().collect()
+            self.recent
+                .iter()
+                .chain(rest)
+                .copied()
+                .filter(|command| available(*command))
+                .collect()
         } else {
-            Command::ALL.to_vec()
+            Command::ALL
+                .iter()
+                .copied()
+                .filter(|command| available(*command))
+                .collect()
         };
         let ranked = rank(
             candidates,
@@ -304,7 +319,7 @@ mod tests {
     fn palette_filters_and_runs_the_chosen_command() {
         let mut harness = Harness::new_ui_state(
             |ui, (palette, chosen): &mut (CommandPalette, Option<Command>)| {
-                if let Some(command) = palette.show(ui.ctx(), &Hotkeys::default()) {
+                if let Some(command) = palette.show(ui.ctx(), &Hotkeys::default(), |_| true) {
                     *chosen = Some(command);
                 }
             },
@@ -333,7 +348,7 @@ mod tests {
         palette.open();
         let mut harness = Harness::new_ui_state(
             |ui, palette: &mut CommandPalette| {
-                palette.show(ui.ctx(), &Hotkeys::default());
+                palette.show(ui.ctx(), &Hotkeys::default(), |_| true);
             },
             palette,
         );

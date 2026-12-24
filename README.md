@@ -37,6 +37,23 @@ vaults and edits notes in source, live preview or reading view.
   forces. The **local graph** in the right sidebar shows the active note's neighborhood,
   up to five links away.
 - **Embedded searches:** a ` ```query ` code block shows live results in reading view.
+- **Core modules** can each be turned off in Settings > Core modules. Settings are kept
+  per vault in `.brainforge/modules.toml`; a vault opened for the first time takes them
+  from Obsidian's `.obsidian` settings, if it has them. Dates use Obsidian's (moment.js)
+  formats, such as `YYYY-MM-DD` or `gggg-[W]ww`.
+  - **Daily notes:** open today's note, or the previous or next existing one. Notes are
+    created in the chosen folder from a template, and today's note can open on startup.
+  - **Periodic notes** (off by default): this week's and this month's notes.
+  - **Templates:** insert a note from the templates folder at the cursor. `{{title}}`,
+    `{{date}}`, `{{time}}`, `{{date:FORMAT}}` and `{{time:FORMAT}}` are filled in. Also
+    insert the current date or time.
+  - **Unique note creator** (off by default): a new note named after the current time.
+  - **Random note** (off by default): open a random note.
+  - **Word count:** words and characters in the status bar.
+  - **Slash commands** (off by default): type `/` at the start of a word to run a
+    command from the editor.
+  - **Note composer:** merge the current note into another note (links to it are
+    redirected), or move the selection into a new note and leave a link in its place.
 - **Command palette (Ctrl+P)** lists every action. **Hotkeys** can be changed in Settings,
   which warns when two commands share a shortcut.
 - **Themes:** dark (default), light, dark blue and gray, in Settings. Ctrl+scroll zooms.
@@ -143,6 +160,13 @@ a 60 FPS frame has 16 ms:
 | Frame mesh with the whole graph in view | UI | ~2.3 ms |
 | Frame mesh zoomed in (off-screen items culled) | UI | ~0.9 ms |
 | Hover hit test | UI | ~0.02 ms |
+
+Core modules (`cargo bench -p brainforge-app --bench modules`):
+
+| Work | Time |
+| --- | --- |
+| Previous daily note among 13,650 files | ~1.1 ms |
+| Expand a 20-section template | ~0.04 ms |
 
 Measured on a 20-thread x86-64 Windows desktop with a warm OS file cache.
 

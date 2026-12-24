@@ -359,6 +359,10 @@ impl BrainForgeApp {
                     self.config.set_reopen_last_vault(reopen);
                     changed = true;
                 }
+                if let Some(workspace) = &mut self.workspace {
+                    ui.separator();
+                    workspace.module_settings_ui(ui);
+                }
                 ui.separator();
                 changed |= self.hotkey_settings(ui);
             });
@@ -466,7 +470,15 @@ impl App for BrainForgeApp {
         self.dispatch_hotkeys(&ctx);
         self.ribbon(ui);
         self.settings_window(&ctx);
-        if let Some(command) = self.palette.show(&ctx, &self.hotkeys) {
+        // The closure borrows only `self.workspace`, so `self.palette` can be borrowed
+        // mutably at the same time (closures capture the fields they use).
+        let workspace = &self.workspace;
+        let available = |command| {
+            workspace
+                .as_ref()
+                .is_none_or(|open| open.command_available(command))
+        };
+        if let Some(command) = self.palette.show(&ctx, &self.hotkeys, available) {
             self.run_command(&ctx, command);
         }
         if let Some(workspace) = &mut self.workspace {

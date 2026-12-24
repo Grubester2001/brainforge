@@ -8,6 +8,25 @@ All notable changes to BrainForge are recorded here. The format follows
 
 ### Added
 
+- Core modules, part one (Phase 7a). Each can be turned off in Settings > Core modules;
+  a disabled module's commands leave the palette and do nothing from hotkeys.
+  - Module settings per vault in `.brainforge/modules.toml`, seeded on first open from
+    Obsidian's `core-plugins.json`, `daily-notes.json`, `templates.json` and
+    `zk-prefixer.json`.
+  - Obsidian (moment.js) date formats, including locale (`gggg`, `ww`) and ISO (`GGGG`,
+    `WW`) weeks and `[literal]` text.
+  - Daily notes: open today's, previous and next notes; folder, format, template and
+    open on startup.
+  - Periodic notes: weekly and monthly notes, each with its own folder, format and
+    template.
+  - Templates: insert a template from the templates folder, insert the current date or
+    time; `{{title}}`, `{{date}}`, `{{time}}` and `{{date:FORMAT}}` variables.
+  - Unique note creator, random note, and a word count that can be hidden.
+  - Slash commands: `/` in the editor opens a list of available commands.
+  - Note composer: merge a note into another (links are redirected) and extract the
+    selection into a new linked note. `Vault::merge` and `Vault::link_text` in
+    `brainforge-core`.
+  - Benchmarks: the previous daily note among 13,650 files takes ~1.1 ms.
 - Graph view (Phase 6):
   - Global graph (Ctrl+G) in a tab, restored with the layout, and a local graph of the
     active note in the right sidebar with a depth of one to five links.

@@ -57,6 +57,8 @@ pub enum CompletionKind {
     Note,
     /// A tag after `#`.
     Tag,
+    /// A command name after `/` (slash commands).
+    Command,
 }
 
 /// Supplies autocomplete suggestions.
@@ -98,6 +100,8 @@ pub struct EditorOutput {
     pub open: Option<HitTarget>,
     /// A link is hovered with Ctrl held (show a preview).
     pub hover: Option<HitTarget>,
+    /// A slash command was chosen: the command's name, for the caller to run.
+    pub command: Option<String>,
 }
 
 /// Find and replace bar state.
@@ -220,6 +224,8 @@ pub struct EditorState {
     ime: Option<Range<usize>>,
     completion: Option<Completion>,
     dismissed_completion: Option<usize>,
+    /// A slash command chosen this frame, handed out in [`EditorOutput::command`].
+    chosen_command: Option<String>,
     scroll_to_cursor: bool,
     focus_requested: bool,
 }
@@ -247,6 +253,7 @@ impl EditorState {
             ime: None,
             completion: None,
             dismissed_completion: None,
+            chosen_command: None,
             scroll_to_cursor: false,
             focus_requested: false,
         }
@@ -346,6 +353,7 @@ fn show_view(ui: &mut Ui, state: &mut EditorState, env: &mut EditorEnv<'_>) -> E
     });
     state.scroll_offset = shown.state.clamped_offset().y;
     output.changed = state.buffer.revision() != revision;
+    output.command = state.chosen_command.take();
     output
 }
 
@@ -1198,7 +1206,8 @@ fn update_completion(state: &mut EditorState, env: &EditorEnv<'_>) {
 }
 
 /// `(kind, query start, query)` if the text before `head` on its line ends with an
-/// open `[[query` or a `#query` at a word start.
+/// open `[[query`, a `#query` at a word start, or a `/query` at a word start (the
+/// query may hold single spaces, as command names do, but not start with one).
 fn completion_trigger(buffer: &EditBuffer, head: usize) -> Option<(CompletionKind, usize, String)> {
     let line = buffer.line_of(head);
     let line_start = buffer.line_start(line);
@@ -1212,19 +1221,29 @@ fn completion_trigger(buffer: &EditBuffer, head: usize) -> Option<(CompletionKin
             return Some((CompletionKind::Note, start, query.to_owned()));
         }
     }
-    let hash = before.rfind('#')?;
-    let query = &before[hash + 1..];
-    let at_word_start = before[..hash]
-        .chars()
-        .next_back()
-        .is_none_or(char::is_whitespace);
-    let tag_chars = query
-        .chars()
-        .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '/'));
-    (at_word_start && tag_chars).then(|| {
-        let start = line_start + before[..hash + 1].chars().count();
-        (CompletionKind::Tag, start, query.to_owned())
-    })
+    // A trigger character counts only at a word start: the line start or after
+    // whitespace (so `a/b` and `C#` do not open a popup).
+    let at_word_start = |at: usize| {
+        before[..at]
+            .chars()
+            .next_back()
+            .is_none_or(char::is_whitespace)
+    };
+    let start_of = |at: usize| line_start + before[..at + 1].chars().count();
+    if let Some(hash) = before.rfind('#') {
+        let query = &before[hash + 1..];
+        let tag_chars = query
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '/'));
+        if at_word_start(hash) && tag_chars {
+            return Some((CompletionKind::Tag, start_of(hash), query.to_owned()));
+        }
+    }
+    let slash = before.rfind('/')?;
+    let query = &before[slash + 1..];
+    let command_like = !query.starts_with(char::is_whitespace) && !query.contains("  ");
+    (at_word_start(slash) && command_like)
+        .then(|| (CompletionKind::Command, start_of(slash), query.to_owned()))
 }
 
 fn accept_completion(state: &mut EditorState) {
@@ -1259,6 +1278,16 @@ fn accept_completion(state: &mut EditorState) {
                 After::CursorAtEnds,
                 EditKind::Other,
             );
+        }
+        CompletionKind::Command => {
+            // Remove the typed `/query` (the slash sits just before `start`).
+            let slash = completion.start.saturating_sub(1);
+            buffer.apply(
+                vec![Edit::new(slash..edit_end, String::new())],
+                After::CursorAtEnds,
+                EditKind::Other,
+            );
+            state.chosen_command = Some(item.clone());
         }
     }
     state.dismissed_completion = None;
@@ -1636,6 +1665,50 @@ mod tests {
             Some((CompletionKind::Tag, 19, "x/y".into()))
         );
         assert_eq!(completion_trigger(&buffer, 29), None);
+    }
+
+    #[test]
+    fn completion_trigger_finds_slash_commands_at_word_starts() {
+        // Arrange
+        let buffer = EditBuffer::new("/daily no\nsee a/b and / x");
+
+        // Act
+        let at_line_start = completion_trigger(&buffer, 9);
+        let inside_word = completion_trigger(&buffer, 15);
+        let after_space = completion_trigger(&buffer, 24);
+
+        // Assert
+        assert_eq!(
+            at_line_start,
+            Some((CompletionKind::Command, 1, "daily no".into()))
+        );
+        assert_eq!(inside_word, None);
+        assert_eq!(after_space, None);
+    }
+
+    #[test]
+    fn accepting_a_slash_command_removes_the_query_and_reports_it() {
+        // Arrange
+        let mut state = EditorState::new(ViewId(0));
+        state.buffer = EditBuffer::new("ab /dai");
+        state.buffer.set_selection(Selection::cursor(7));
+        state.completion = Some(Completion {
+            kind: CompletionKind::Command,
+            start: 4,
+            query: "dai".into(),
+            items: vec!["Open today's daily note".into()],
+            selected: 0,
+        });
+
+        // Act
+        accept_completion(&mut state);
+
+        // Assert
+        assert_eq!(state.buffer.text(), "ab ");
+        assert_eq!(
+            state.chosen_command.as_deref(),
+            Some("Open today's daily note")
+        );
     }
 
     #[test]

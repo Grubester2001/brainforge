@@ -17,6 +17,7 @@ use crate::commands::{Command, format_shortcut};
 use crate::i18n::{self, Catalog, t, tf};
 use crate::theme::{self, ThemeChoice};
 use crate::user_files::TomlFolder;
+use crate::workspace::PluginPageRequest;
 
 /// Width of the page list.
 const PAGE_LIST_WIDTH: f32 = 150.0;
@@ -66,7 +67,7 @@ impl Page {
         })
     }
 
-    /// True for pages that change the open vault rather than the app.
+    /// True for pages that change only the open vault.
     fn per_vault(self) -> bool {
         matches!(self, Self::FilesAndLinks | Self::CoreModules)
     }
@@ -167,10 +168,7 @@ impl BrainForgeApp {
                 }
                 false
             }
-            Page::Plugins => {
-                ui.weak(t("No plugins are installed."));
-                false
-            }
+            Page::Plugins => self.plugins_page(ui),
         }
     }
 
@@ -364,6 +362,47 @@ impl BrainForgeApp {
             self.services.fonts.apply(&fonts, ctx);
             self.applied_fonts = Some(fonts);
         }
+    }
+
+    /// Safe mode, then the open vault's plugins.
+    ///
+    /// # Returns
+    ///
+    /// True if safe mode changed (the settings need saving)
+    fn plugins_page(&mut self, ui: &mut Ui) -> bool {
+        let mut safe_mode = self.config.safe_mode();
+        let changed = ui
+            .checkbox(&mut safe_mode, t("Safe mode"))
+            .on_hover_text(t("Keep every plugin off"))
+            .changed();
+        if changed {
+            self.config.set_safe_mode(safe_mode);
+        }
+        if self.forced_safe_mode {
+            ui.weak(t(
+                "Started with --safe-mode: plugins stay off until the next start.",
+            ));
+        }
+        ui.add_space(6.0);
+        let Some(workspace) = &mut self.workspace else {
+            ui.weak(t("Open a vault to manage its plugins."));
+            return changed;
+        };
+        match workspace.plugin_settings_ui(ui) {
+            Some(PluginPageRequest::Install) => {
+                if let Some(folder) = self.services.dialog.pick_folder(t("Install plugin")) {
+                    workspace.install_plugin(&folder);
+                }
+            }
+            Some(PluginPageRequest::OpenFolder(folder)) => {
+                if let Err(error) = std::fs::create_dir_all(&folder) {
+                    tracing::warn!(%error, "cannot create the plugins folder");
+                }
+                (self.services.opener)(&folder.display().to_string());
+            }
+            None => {}
+        }
+        changed
     }
 
     /// The hotkey list: filter, record a new shortcut, reset, and conflict warnings.

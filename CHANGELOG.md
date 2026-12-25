@@ -8,6 +8,29 @@ All notable changes to BrainForge are recorded here. The format follows
 
 ### Added
 
+- Plugin system, part one (Phase 9a):
+  - Plugin API in WIT (`crates/brainforge-plugin/wit/brainforge.wit`). The app calls a
+    plugin's commands, views, actions, events and code block drawing; plugins call back
+    for messages, the status bar, the active note, vault files, note metadata and
+    their own settings.
+  - wasmtime host (`brainforge-plugin`). Each plugin runs in its own store, with WASI
+    giving no files, network, environment or arguments, a 64 MB memory limit, and a
+    fuel budget per call. A plugin that traps or overruns is stopped and marked failed.
+    Vault functions check the granted permissions and refuse hidden, excluded and
+    escaping paths.
+  - Manifests (`plugin.toml`): id, version, the plugin API range it supports, the
+    oldest app version it runs on, and permissions, all checked before loading.
+  - In the app: plugin commands in the palette, a Plugins tab in the right sidebar,
+    status bar text, notices, and plugin-drawn code blocks in the reading view.
+  - Settings > Plugins: install from a folder (a newer version updates and keeps the
+    plugin's data), switch on and off, grant permissions, plugin options, uninstall
+    (asks first), and safe mode (also `--safe-mode` on the command line).
+  - `brainforge-plugin-sdk` crate and example plugins in `examples/plugins`:
+    `word-stats` (commands, a view, settings, status, code blocks) and `sandbox-probe`
+    (tries escapes, endless loops and memory hogs; the tests check that each is
+    stopped).
+  - CI installs the `wasm32-wasip2` target, and lints and checks the formatting of the
+    example plugins.
 - Settings and customization (Phase 8):
   - The settings window has a page list: General, Editor, Files and links, Appearance,
     Hotkeys, Core modules and Plugins.

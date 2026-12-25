@@ -17,6 +17,8 @@
 //! assert_eq!(note.matches("[[").count(), 5);
 //! ```
 
+pub mod plugins;
+
 use std::fmt::{self, Write as _};
 use std::fs;
 use std::io;

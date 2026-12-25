@@ -9,6 +9,7 @@ use egui::{
 
 use crate::commands::{Command, Hotkeys, format_shortcut};
 use crate::fuzzy::rank;
+use crate::workspace::PluginCommand;
 
 /// Width of the popup.
 const WIDTH: f32 = 560.0;
@@ -207,6 +208,16 @@ fn row(ui: &mut Ui, item: &ListItem, selected: bool) -> egui::Response {
     response
 }
 
+/// What was chosen in the command palette.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Chosen {
+    /// A built-in command.
+    Command(Command),
+    /// The plugin command at this index of the list passed to
+    /// [`CommandPalette::show`].
+    Plugin(usize),
+}
+
 /// The command palette: fuzzy search over every command.
 #[derive(Debug, Clone, Default)]
 pub struct CommandPalette {
@@ -242,6 +253,7 @@ impl CommandPalette {
     /// * `ctx` - The egui context
     /// * `hotkeys` - Shown next to each command
     /// * `available` - False for commands to leave out (those of disabled modules)
+    /// * `plugin_commands` - Commands added by plugins, listed after the built-in ones
     ///
     /// # Returns
     ///
@@ -251,39 +263,46 @@ impl CommandPalette {
         ctx: &Context,
         hotkeys: &Hotkeys,
         available: impl Fn(Command) -> bool,
-    ) -> Option<Command> {
+        plugin_commands: &[PluginCommand],
+    ) -> Option<Chosen> {
         if !self.open {
             return None;
         }
-        let candidates: Vec<Command> = if self.list.query.is_empty() {
-            let rest = Command::ALL
-                .iter()
-                .filter(|command| !self.recent.contains(command));
-            self.recent
-                .iter()
-                .chain(rest)
-                .copied()
-                .filter(|command| available(*command))
-                .collect()
+        // Built-in commands (recent ones first while nothing is typed), then plugin
+        // commands; each paired with its name for ranking.
+        let recent: &[Command] = if self.list.query.is_empty() {
+            &self.recent
         } else {
-            Command::ALL
-                .iter()
-                .copied()
-                .filter(|command| available(*command))
-                .collect()
+            &[]
         };
+        let rest = Command::ALL
+            .iter()
+            .filter(|command| !recent.contains(command));
+        let builtin = recent
+            .iter()
+            .chain(rest)
+            .copied()
+            .filter(|command| available(*command))
+            .map(|command| (Chosen::Command(command), command.name()));
+        let plugins = plugin_commands
+            .iter()
+            .enumerate()
+            .map(|(index, command)| (Chosen::Plugin(index), command.name.as_str()));
         let ranked = rank(
-            candidates,
-            |command| command.name(),
+            builtin.chain(plugins),
+            |(_, name)| name,
             &self.list.query,
             MAX_ROWS,
         );
         let items: Vec<ListItem> = ranked
             .iter()
-            .map(|(command, found)| ListItem {
-                label: command.name().to_owned(),
+            .map(|((chosen, name), found)| ListItem {
+                label: (*name).to_owned(),
                 positions: found.positions.clone(),
-                detail: hotkeys.keys(*command).first().map(format_shortcut),
+                detail: match chosen {
+                    Chosen::Command(command) => hotkeys.keys(*command).first().map(format_shortcut),
+                    Chosen::Plugin(_) => None,
+                },
             })
             .collect();
         match show_list(
@@ -300,9 +319,11 @@ impl CommandPalette {
             }
             ListOutcome::Chosen { index, .. } => {
                 self.open = false;
-                let command = ranked[index].0;
-                self.remember(command);
-                Some(command)
+                let chosen = ranked[index].0.0;
+                if let Chosen::Command(command) = chosen {
+                    self.remember(command);
+                }
+                Some(chosen)
             }
         }
     }
@@ -318,8 +339,15 @@ mod tests {
     #[test]
     fn palette_filters_and_runs_the_chosen_command() {
         let mut harness = Harness::new_ui_state(
-            |ui, (palette, chosen): &mut (CommandPalette, Option<Command>)| {
-                if let Some(command) = palette.show(ui.ctx(), &Hotkeys::default(), |_| true) {
+            |ui, (palette, chosen): &mut (CommandPalette, Option<Chosen>)| {
+                let plugin = [PluginCommand {
+                    plugin: "p".into(),
+                    id: "x".into(),
+                    name: "Plugin thing".into(),
+                }];
+                if let Some(command) =
+                    palette.show(ui.ctx(), &Hotkeys::default(), |_| true, &plugin)
+                {
                     *chosen = Some(command);
                 }
             },
@@ -337,8 +365,22 @@ mod tests {
         harness.key_press(Key::Enter);
         harness.run();
 
-        assert_eq!(harness.state().1, Some(Command::SplitRight));
+        assert_eq!(
+            harness.state().1,
+            Some(Chosen::Command(Command::SplitRight))
+        );
         assert!(!harness.state().0.is_open());
+
+        harness.state_mut().0.open();
+        harness.run();
+        harness.get_by_label("Command palette").focus();
+        harness
+            .get_by_label("Command palette")
+            .type_text("plugin thing");
+        harness.run();
+        harness.key_press(Key::Enter);
+        harness.run();
+        assert_eq!(harness.state().1, Some(Chosen::Plugin(0)));
     }
 
     #[test]
@@ -348,7 +390,7 @@ mod tests {
         palette.open();
         let mut harness = Harness::new_ui_state(
             |ui, palette: &mut CommandPalette| {
-                palette.show(ui.ctx(), &Hotkeys::default(), |_| true);
+                palette.show(ui.ctx(), &Hotkeys::default(), |_| true, &[]);
             },
             palette,
         );

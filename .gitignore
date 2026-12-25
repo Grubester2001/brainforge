@@ -1,5 +1,5 @@
-# Build output
-/target
+# Build output (also `examples/plugins/target` when the examples are built there)
+target/
 
 # Secrets
 .env

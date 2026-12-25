@@ -24,7 +24,9 @@ use crate::diagrams::DiagramCache;
 use crate::editor::HitTarget;
 use crate::editor::preview::{EditorStyle, is_image_path};
 use crate::fonts;
+use crate::plugin_ui::show_elements;
 use crate::search::{QueryBlock, show_hits};
+use brainforge_plugin::api::Element;
 
 /// Embedded notes nest at most this deep (stops embed loops).
 const MAX_EMBED_DEPTH: usize = 3;
@@ -44,6 +46,17 @@ pub trait ReadingResolver {
     /// * `ctx` - Repainted when a search finishes
     /// * `source` - The block's text (the query)
     fn query(&self, ctx: &egui::Context, source: &str) -> QueryBlock;
+    /// What a plugin draws for a code block of `language`, if a plugin handles it.
+    ///
+    /// # Arguments
+    ///
+    /// * `language` - The block's language
+    /// * `source` - The block's text
+    fn plugin_block(&self, language: &str, source: &str) -> Option<Arc<[Element]>> {
+        // Without plugins nothing is drawn; `let _` marks the arguments as used.
+        let _ = (language, source);
+        None
+    }
 }
 
 /// Something the reader did.
@@ -416,6 +429,14 @@ fn capitalize(text: &str) -> String {
 fn code_block(ui: &mut Ui, language: Option<&str>, code: &str, env: &mut ReadingEnv<'_>) {
     if language == Some("query") {
         return query_block(ui, code, env);
+    }
+    if let Some(elements) = language.and_then(|language| env.resolver.plugin_block(language, code))
+    {
+        Frame::group(ui.style()).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            show_elements(ui, "code-block", &elements, false);
+        });
+        return;
     }
     if language == Some("mermaid") {
         match env.diagrams.get(code, env.code_theme) {

@@ -53,6 +53,8 @@ brainforge-core = { path = "../brainforge-core" }
 brainforge-markdown = { path = "../brainforge-markdown" }
 # Note export to standalone HTML and PDF.
 brainforge-export = { path = "../brainforge-export" }
+# Sandboxed WebAssembly plugins.
+brainforge-plugin = { path = "../brainforge-plugin" }
 # Full-text search index and query language.
 brainforge-search = { path = "../brainforge-search" }
 # Platform config and data directories.
@@ -102,6 +104,8 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 criterion = "0.8.2"
 # Headless GUI tests; temporary directories for log tests.
 egui_kittest = { version = "0.38.0", features = ["eframe"] }
+# Builds and installs the example plugins.
+brainforge-testkit = { path = "../brainforge-testkit" }
 tempfile = "3.27.0"
 
 [build-dependencies]

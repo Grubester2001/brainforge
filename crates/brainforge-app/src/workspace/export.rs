@@ -96,6 +96,7 @@ impl Workspace {
             current_text: Some(&text),
             queries: &self.queries,
             modules: &self.modules,
+            plugins: None,
         };
         let title = display_name(&request.path);
         let bytes = match request.format {

@@ -49,6 +49,8 @@ pub enum SidebarView {
     Outline,
     /// Graph of the notes around the active note.
     LocalGraph,
+    /// Views added by plugins (shown in the right sidebar while there are any).
+    Plugins,
 }
 
 impl SidebarView {
@@ -64,6 +66,7 @@ impl SidebarView {
             Self::OutgoingLinks => "Outgoing",
             Self::Outline => "Outline",
             Self::LocalGraph => "Graph",
+            Self::Plugins => "Plugins",
         }
     }
 }
@@ -563,13 +566,19 @@ fn start_search(
 impl Workspace {
     /// Draw one sidebar: its view tabs and the active view.
     pub(super) fn sidebar(&mut self, ui: &mut Ui, left: bool, actions: &mut Vec<Action>) {
+        // Plugin views get a tab of their own in the right sidebar while any exist.
+        let plugin_tab = !left && !self.plugins.get_mut().views().is_empty();
         let sidebar = if left {
             &mut self.left
         } else {
             &mut self.right
         };
+        if sidebar.active == SidebarView::Plugins && !plugin_tab {
+            sidebar.active = sidebar.views.first().copied().unwrap_or(SidebarView::Files);
+        }
         ui.horizontal_wrapped(|ui| {
-            for &view in &sidebar.views {
+            let extra = plugin_tab.then_some(SidebarView::Plugins);
+            for view in sidebar.views.iter().copied().chain(extra) {
                 if ui
                     .selectable_label(sidebar.active == view, view.label())
                     .clicked()
@@ -608,6 +617,7 @@ impl Workspace {
                 SidebarView::Backlinks => self.backlinks_view(ui, actions),
                 SidebarView::OutgoingLinks => self.outgoing_view(ui, actions),
                 SidebarView::Outline => self.outline_view(ui, actions),
+                SidebarView::Plugins => self.plugins_view(ui, actions),
                 SidebarView::LocalGraph => {}
             });
     }

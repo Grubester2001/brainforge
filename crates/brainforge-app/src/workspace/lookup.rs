@@ -1,14 +1,17 @@
 //! Vault lookups the editor and reading view need: autocomplete, embeds, note text and
 //! embedded search results.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::Arc;
 
 use brainforge_core::{Vault, VaultFs, VaultPath};
 use brainforge_export::{Image, ImageFormat, Resolver};
 use brainforge_markdown::parse_document;
+use brainforge_plugin::api::Element;
 
+use super::plugins::PluginManager;
 use super::util::split_target;
 use crate::commands::Command;
 use crate::editor::{CompletionKind, CompletionSource, EmbedResolver};
@@ -68,6 +71,8 @@ pub struct Lookup<'a> {
     pub queries: &'a QueryBlocks,
     /// Which modules are on (slash commands, and the commands they offer).
     pub modules: &'a ModuleSettings,
+    /// Plugins that draw code blocks (`None` where plugins do not draw, e.g. exports).
+    pub plugins: Option<&'a RefCell<PluginManager>>,
 }
 
 impl Lookup<'_> {
@@ -123,6 +128,15 @@ impl ReadingResolver for Lookup<'_> {
 
     fn query(&self, ctx: &egui::Context, source: &str) -> QueryBlock {
         self.queries.get(ctx, source)
+    }
+
+    fn plugin_block(&self, language: &str, source: &str) -> Option<Arc<[Element]>> {
+        let plugins = self.plugins?;
+        // Checked with a shared borrow first, so blocks no plugin draws cost no more.
+        if !plugins.borrow().draws_language(language) {
+            return None;
+        }
+        plugins.borrow_mut().code_block(language, source)
     }
 }
 
@@ -186,6 +200,7 @@ mod tests {
             current_text: Some("self"),
             queries: &queries,
             modules: &modules,
+            plugins: None,
         };
 
         assert_eq!(lookup.complete(CompletionKind::Note, "hme", 8), ["Home"]);

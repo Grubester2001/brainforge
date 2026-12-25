@@ -1,0 +1,16 @@
+[package]
+name = "brainforge-plugin-sdk"
+description = "Write BrainForge plugins in Rust."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# Rust bindings for the plugin API in `../brainforge-plugin/wit`.
+wit-bindgen = "0.64.1"

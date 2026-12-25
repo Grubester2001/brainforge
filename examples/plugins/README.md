@@ -13,6 +13,11 @@ holds three examples:
 - [`sandbox-probe`](sandbox-probe/src/lib.rs) tries things the sandbox must refuse. The
   host's tests use it.
 
+To start a new plugin in its own repository, use the
+[plugin template](https://github.com/Grubester2001/brainforge-plugin-template). To share
+it, add it to the
+[community plugin list](https://github.com/Grubester2001/brainforge-plugins).
+
 ## Build
 
 ```sh

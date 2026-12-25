@@ -1,13 +1,22 @@
 # Writing BrainForge plugins
 
-A BrainForge plugin is a WebAssembly component plus a `plugin.toml`. This folder holds two
-examples:
+A BrainForge plugin is a WebAssembly component plus a `plugin.toml`. Any language that
+builds a component for the `plugin` world in
+[`brainforge.wit`](../../crates/brainforge-plugin/wit/brainforge.wit) works. This folder
+holds three examples:
 
 - [`word-stats`](word-stats/src/lib.rs) shows every part of the API: commands, a sidebar
-  view, a settings page, status bar text, code blocks, events, reading notes and writing
-  a file. Copy it to start a new plugin.
+  view, a settings page, status bar text, code blocks, a Markdown processor, events,
+  reading notes and writing a file. Copy it to start a new plugin.
+- [`note-count`](note-count/note_count.c) is written in C: a command, a sidebar view, and
+  a write that the sandbox refuses because the plugin only asks for `vault-read`.
 - [`sandbox-probe`](sandbox-probe/src/lib.rs) tries things the sandbox must refuse. The
   host's tests use it.
+
+To start a new plugin in its own repository, use the
+[plugin template](https://github.com/Grubester2001/brainforge-plugin-template). To share
+it, add it to the
+[community plugin list](https://github.com/Grubester2001/brainforge-plugins).
 
 ## Build
 
@@ -17,6 +26,18 @@ cargo build --release --target wasm32-wasip2
 ```
 
 Each plugin's component is in `target/wasm32-wasip2/release/<name>.wasm`.
+
+The C example builds with [`build.sh`](note-count/build.sh), which needs `wit-bindgen`
+(`cargo install wit-bindgen-cli --version 0.64.1`) and
+[wasi-sdk](https://github.com/WebAssembly/wasi-sdk/releases) 25 or newer:
+
+```sh
+WASI_SDK_PATH=/path/to/wasi-sdk sh note-count/build.sh
+```
+
+Its `plugin.wasm` is committed so the app's tests need no C toolchain; rebuild it when
+the WIT API changes. Other languages work the same way: generate bindings for the
+`plugin` world with that language's component tooling and build a component.
 
 ## Install
 
@@ -57,12 +78,13 @@ The app calls these functions on the plugin:
 
 | Function | When |
 | --- | --- |
-| `activate` | Once after loading. Returns the plugin's commands, views, code block languages, and whether it has a settings page. |
+| `activate` | Once after loading. Returns the plugin's commands, views, code block languages, and whether it has a settings page and a Markdown processor. |
 | `run-command` | The user picked one of its commands in the palette. |
 | `render-view` | A view (or the settings page, id `settings`) needs drawing. The result is kept until something changes. |
 | `on-action` | The user used a button, toggle or text field in a view. |
 | `on-event` | A note was opened, a file changed, or the vault finished loading. |
 | `render-code-block` | A note in reading view has a fenced code block in one of its languages. |
+| `process-markdown` | A note is shown in reading view. Returns byte ranges to replace, in order and not overlapping; the note itself is never changed. |
 
 The plugin can call these functions on the app (`host`):
 

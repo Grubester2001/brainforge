@@ -1,6 +1,9 @@
 //! Drawing the elements plugins return (headings, text, controls, note links) in the
 //! app's own style.
 
+use std::fmt::Debug;
+use std::hash::Hash;
+
 use brainforge_plugin::api::{Action, Element};
 use egui::{RichText, TextEdit, Ui};
 
@@ -71,7 +74,7 @@ pub fn show_elements(
                 }
             }
             Element::TextInput(input) => {
-                if let Some(text) = text_input(ui, view, &input.id, &input.label, &input.value)
+                if let Some(text) = text_input(ui, (view, &input.id), &input.label, &input.value)
                     .filter(|_| interactive)
                 {
                     response = action(&input.id, Some(text));
@@ -92,13 +95,20 @@ pub fn show_elements(
 
 /// A labelled one-line field. What is typed stays local until the field is left.
 ///
+/// # Arguments
+///
+/// * `ui` - Where to draw
+/// * `key` - Tells this field's draft apart from others in the same place
+/// * `label` - Shown before the field
+/// * `value` - The current value, shown while the field is not being edited
+///
 /// # Returns
 ///
 /// The new text if the field was left with a changed value
-fn text_input(ui: &mut Ui, view: &str, id: &str, label: &str, value: &str) -> Option<String> {
-    let draft_id = ui.scope_id().with(("brainforge-plugin-input", view, id));
+pub fn text_input(ui: &mut Ui, key: impl Hash + Debug, label: &str, value: &str) -> Option<String> {
+    let draft_id = ui.scope_id().with(("brainforge-text-input", key));
     // While the field has focus its text lives in egui's temporary data, so the
-    // plugin's value does not overwrite what is being typed.
+    // stored value does not overwrite what is being typed.
     let mut text = ui
         .data(|data| data.get_temp::<String>(draft_id))
         .unwrap_or_else(|| value.to_owned());

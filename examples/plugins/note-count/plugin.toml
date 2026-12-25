@@ -1,0 +1,7 @@
+id = "note-count"
+name = "Note count"
+version = "0.1.0"
+api = "0.1"
+description = "Counts the vault's notes. Written in C."
+author = "BrainForge"
+permissions = ["vault-read"]

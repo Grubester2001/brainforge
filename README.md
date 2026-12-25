@@ -156,8 +156,13 @@ Plugins are WebAssembly components that run in a sandbox. Each one lives in
 - **Settings > Plugins** installs a plugin from a folder (a newer version replaces an
   installed one and keeps its settings). It also switches plugins on and off, grants
   the permissions a plugin asks for, shows a plugin's options, and uninstalls plugins.
+- **Community plugins** (Settings > Plugins) lists the plugins in the community
+  registry, an index file in a Git repository, and installs or updates them. Each
+  download is checked against the list's SHA-256 before it is installed, and arrives
+  switched off. The list's address can be changed on the same page.
 - A plugin can add commands to the palette, views to a **Plugins** tab in the right
-  sidebar, text to the status bar, and drawings for its own kinds of code blocks.
+  sidebar, text to the status bar, drawings for its own kinds of code blocks, and
+  rewrites of notes shown in reading view (the files stay unchanged).
 - A plugin cannot reach files, the network or other programs. It reads or writes vault
   files only through BrainForge, and only with the `vault-read` or `vault-write`
   permission. Hidden and excluded folders stay out of its reach.
@@ -166,7 +171,8 @@ Plugins are WebAssembly components that run in a sandbox. Each one lives in
 - **Safe mode** (Settings > Plugins, or starting with `brainforge --safe-mode`) keeps
   every plugin off.
 
-To write a plugin in Rust, see [examples/plugins](examples/plugins/README.md).
+To write a plugin, in Rust or any language that builds WebAssembly components (the
+examples include one in C), see [examples/plugins](examples/plugins/README.md).
 
 ### Search syntax
 
@@ -266,13 +272,16 @@ Export of a 100-section note, about 40 pages (`cargo bench -p brainforge-export`
 | HTML | ~9 ms |
 | PDF | ~30 ms |
 
-Plugins (`cargo bench -p brainforge-plugin`, the `word-stats` example):
+Plugins (`cargo bench -p brainforge-plugin`, the `word-stats` and `note-count` examples):
 
 | Operation | Time |
 | --- | --- |
-| Compile and start a plugin (background thread) | ~12 ms |
-| Draw a 1,000-word code block (strings both ways) | ~6 µs |
-| Draw a settings view | ~0.6 µs |
+| Compile and start a plugin in Rust (background thread) | ~11 ms |
+| Compile and start a plugin in C (background thread) | ~14 ms |
+| Draw a 1,000-word code block (strings both ways) | ~7 µs |
+| Process a 1,000-word note in reading view, nothing to replace | ~1.2 µs |
+| Process a 1,000-word note in reading view, 10 replacements | ~37 µs |
+| Draw a settings view | ~0.5 µs |
 
 Measured on a 20-thread x86-64 Windows desktop with a warm OS file cache.
 

@@ -17,12 +17,14 @@
 
 mod host;
 mod manifest;
+mod registry;
 mod runtime;
 
 use std::path::Path;
 
 pub use host::{Effect, VaultAccess};
 pub use manifest::{API_VERSION, MANIFEST_FILE, Manifest, Permission};
+pub use registry::{Fetch, HttpFetch, Registry, RegistryEntry};
 pub use runtime::{Plugin, PluginRuntime};
 /// Versions of apps, plugins and the plugin API.
 pub use semver;
@@ -30,7 +32,8 @@ pub use semver;
 /// Types of the plugin API, generated from `wit/brainforge.wit`.
 pub mod api {
     pub use crate::host::bindings::brainforge::plugin::types::{
-        Action, Button, Command, Element, Event, NoteLink, Registration, TextInput, Toggle, View,
+        Action, Button, Command, Element, Event, NoteLink, Registration, Replacement, TextInput,
+        Toggle, View,
     };
 }
 
@@ -61,6 +64,14 @@ pub enum PluginError {
     /// A command of the plugin reported a failure.
     #[error("{0}")]
     Command(String),
+    /// The plugin returned something the app cannot use, such as replacements out of
+    /// order; the plugin keeps running.
+    #[error("the plugin returned invalid output: {0}")]
+    InvalidOutput(String),
+    /// The community plugin list or a plugin could not be downloaded, or did not match
+    /// what the list says.
+    #[error("download failed: {0}")]
+    Download(String),
 }
 
 impl PluginError {

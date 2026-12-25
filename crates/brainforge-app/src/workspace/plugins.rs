@@ -14,7 +14,7 @@ use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context as _, Result, bail};
 use brainforge_core::VaultPath;
-use brainforge_plugin::api::{Action, Element, Event};
+use brainforge_plugin::api::{Action, Element, Event, Replacement};
 use brainforge_plugin::semver::Version;
 use brainforge_plugin::{
     Effect, MANIFEST_FILE, Manifest, Permission, Plugin, PluginError, PluginRuntime, VaultAccess,
@@ -130,6 +130,34 @@ pub struct PluginView {
     pub name: String,
 }
 
+/// Whether a plugin call may change what the plugin shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CallKind {
+    /// Drawing a view or code block, or rewriting a note: cached results stay valid.
+    Render,
+    /// A command, control change or event: everything the plugin drew is redrawn.
+    Update,
+}
+
+/// Add `more` to the ordered, non-overlapping `merged`, dropping any that overlap.
+fn merge_replacements(merged: &mut Vec<Replacement>, more: Vec<Replacement>) {
+    if merged.is_empty() {
+        *merged = more;
+        return;
+    }
+    for replacement in more {
+        // `partition_point` is a binary search: the first kept replacement that ends
+        // after this one starts.
+        let at = merged.partition_point(|kept| kept.end <= replacement.start);
+        if merged
+            .get(at)
+            .is_none_or(|next| next.start >= replacement.end)
+        {
+            merged.insert(at, replacement);
+        }
+    }
+}
+
 /// A plugin load finished on the background thread.
 type Loaded = (String, Result<Plugin, PluginError>);
 
@@ -147,6 +175,11 @@ pub struct PluginManager {
     languages: HashMap<String, String>,
     /// Drawn code blocks by a hash of language and text.
     code_blocks: HashMap<u64, Arc<[Element]>>,
+    /// Running plugins that rewrite notes for the reading view, in id order.
+    markdown_processors: Vec<String>,
+    /// Bumped whenever plugin output may have changed, so callers can drop what they
+    /// cached from it.
+    generation: u64,
     /// Messages for the user and when they disappear (egui time; `None` until first
     /// shown).
     notices: Vec<(String, Option<f64>)>,
@@ -178,6 +211,8 @@ impl PluginManager {
             views: Vec::new(),
             languages: HashMap::new(),
             code_blocks: HashMap::new(),
+            markdown_processors: Vec::new(),
+            generation: 0,
             notices: Vec::new(),
             active_file: None,
         };
@@ -243,6 +278,11 @@ impl PluginManager {
         self.notices
             .retain(|(_, expires)| expires.is_some_and(|expires| expires > now));
         self.notices.iter().map(|(message, _)| message.as_str())
+    }
+
+    /// Show `message` to the user for a few seconds.
+    pub fn notify(&mut self, message: String) {
+        self.notices.push((message, None));
     }
 
     /// Read the plugins folder again, keeping running plugins that are still there,
@@ -349,7 +389,9 @@ impl PluginManager {
                 }
                 Err(error) => PluginState::Failed(error.to_string()),
             };
-            self.call(index, |plugin| plugin.on_event(&Event::VaultReady));
+            self.call(index, CallKind::Update, |plugin| {
+                plugin.on_event(&Event::VaultReady)
+            });
             changed = true;
         }
         if changed {
@@ -362,11 +404,21 @@ impl PluginManager {
         self.installed.iter().position(|plugin| plugin.id() == id)
     }
 
-    /// Call a running plugin, collect its messages and forget its rendered views; a
-    /// plugin that stops is marked failed.
+    /// Drop everything drawn from plugin output.
+    fn invalidate(&mut self) {
+        for installed in &mut self.installed {
+            installed.views.clear();
+        }
+        self.code_blocks.clear();
+        self.generation += 1;
+    }
+
+    /// Call a running plugin and collect its messages; after an update call, or if the
+    /// plugin stops (it is then marked failed), everything drawn is redrawn.
     fn call<R>(
         &mut self,
         index: usize,
+        kind: CallKind,
         call: impl FnOnce(&mut Plugin) -> Result<R, PluginError>,
     ) -> Option<R> {
         let installed = &mut self.installed[index];
@@ -378,12 +430,15 @@ impl PluginManager {
                 Effect::Status(text) => installed.status = text,
             }
         }
-        installed.views.clear();
-        self.code_blocks.clear();
-        match result {
+        let value = match result {
             Ok(value) => Some(value),
             Err(PluginError::Command(message)) => {
                 self.notices.push((message, None));
+                None
+            }
+            Err(error @ PluginError::InvalidOutput(_)) => {
+                self.notices
+                    .push((format!("{}: {error}", installed.id()), None));
                 None
             }
             Err(error) => {
@@ -392,10 +447,15 @@ impl PluginManager {
                     .push((format!("{}: {reason}", installed.id()), None));
                 installed.state = PluginState::Failed(reason);
                 installed.status.clear();
+                // `rebuild` redraws everything, so the plugin is not asked again.
                 self.rebuild();
-                None
+                return None;
             }
+        };
+        if kind == CallKind::Update {
+            self.invalidate();
         }
+        value
     }
 
     /// Collect commands, views and code block languages of running plugins.
@@ -403,7 +463,8 @@ impl PluginManager {
         self.commands.clear();
         self.views.clear();
         self.languages.clear();
-        self.code_blocks.clear();
+        self.markdown_processors.clear();
+        self.invalidate();
         for installed in &self.installed {
             let PluginState::Running(plugin) = &installed.state else {
                 continue;
@@ -427,6 +488,9 @@ impl PluginManager {
                     .entry(language.clone())
                     .or_insert_with(|| id.to_owned());
             }
+            if registration.markdown_processor {
+                self.markdown_processors.push(id.to_owned());
+            }
         }
     }
 
@@ -437,7 +501,9 @@ impl PluginManager {
     /// * `command` - The command, as listed by [`PluginManager::commands`]
     pub fn run_command(&mut self, command: &PluginCommand) {
         if let Some(index) = self.index(&command.plugin) {
-            self.call(index, |plugin| plugin.run_command(&command.id));
+            self.call(index, CallKind::Update, |plugin| {
+                plugin.run_command(&command.id)
+            });
         }
     }
 
@@ -456,7 +522,7 @@ impl PluginManager {
             return Arc::clone(elements);
         }
         let elements: Arc<[Element]> = self
-            .call(index, |plugin| plugin.render_view(view))
+            .call(index, CallKind::Render, |plugin| plugin.render_view(view))
             .unwrap_or_default()
             .into();
         // `call` may have stopped the plugin; only a running plugin's view is kept.
@@ -478,7 +544,7 @@ impl PluginManager {
     /// * `action` - The view, control and new value
     pub fn action(&mut self, plugin: &str, action: &Action) {
         if let Some(index) = self.index(plugin) {
-            self.call(index, |running| running.on_action(action));
+            self.call(index, CallKind::Update, |running| running.on_action(action));
         }
     }
 
@@ -489,7 +555,7 @@ impl PluginManager {
     /// * `event` - What happened
     pub fn broadcast(&mut self, event: &Event) {
         for index in 0..self.installed.len() {
-            self.call(index, |plugin| plugin.on_event(event));
+            self.call(index, CallKind::Update, |plugin| plugin.on_event(event));
         }
     }
 
@@ -535,10 +601,49 @@ impl PluginManager {
         }
         let index = self.index(&plugin)?;
         let elements: Arc<[Element]> = self
-            .call(index, |running| running.render_code_block(language, source))?
+            .call(index, CallKind::Render, |running| {
+                running.render_code_block(language, source)
+            })?
             .into();
         self.code_blocks.insert(key, Arc::clone(&elements));
         Some(elements)
+    }
+
+    /// A number that changes whenever plugin output may have changed, or `None` if no
+    /// running plugin rewrites notes; a note rewritten earlier at the same generation
+    /// is still current.
+    pub fn markdown_generation(&self) -> Option<u64> {
+        (!self.markdown_processors.is_empty()).then_some(self.generation)
+    }
+
+    /// How the running plugins rewrite a note for the reading view.
+    ///
+    /// Every processor sees the note as written; a replacement overlapping one from an
+    /// earlier plugin (in id order) is dropped.
+    ///
+    /// # Arguments
+    ///
+    /// * `path` - The note's vault path
+    /// * `source` - The note's Markdown
+    ///
+    /// # Returns
+    ///
+    /// Replacements in increasing, non-overlapping order.
+    pub fn process_markdown(&mut self, path: &str, source: &str) -> Vec<Replacement> {
+        let mut merged: Vec<Replacement> = Vec::new();
+        // `clone` the id list so `self.call` can borrow `self` mutably inside the loop.
+        for id in self.markdown_processors.clone() {
+            let Some(index) = self.index(&id) else {
+                continue;
+            };
+            let Some(replacements) = self.call(index, CallKind::Render, |plugin| {
+                plugin.process_markdown(path, source)
+            }) else {
+                continue;
+            };
+            merge_replacements(&mut merged, replacements);
+        }
+        merged
     }
 
     /// Switch a plugin on or off and save the choice.
@@ -749,6 +854,25 @@ impl super::Workspace {
         let mut plugins = self.plugins.borrow_mut();
         plugins.poll(ctx);
         plugins.set_active_file(self.active_path().map(VaultPath::as_str));
+        for (id, download) in self.community.poll() {
+            let installed = download.map_err(anyhow::Error::from).and_then(|folder| {
+                let installed = plugins.install(&folder);
+                // The checked copy is not needed once installed (or refused).
+                if let Err(error) = fs::remove_dir_all(&folder) {
+                    tracing::warn!(%error, "cannot remove the downloaded plugin");
+                }
+                installed
+            });
+            match installed {
+                Ok(_) => plugins.notify(tf(
+                    "Installed {id}. Switch it on in Settings > Plugins.",
+                    &[("id", &id)],
+                )),
+                Err(error) => {
+                    self.error = Some(format!("Cannot install {id}: {error:#}"));
+                }
+            }
+        }
     }
 
     /// Draw plugins' messages in the bottom-right corner.
@@ -844,11 +968,16 @@ impl super::Workspace {
     /// # Arguments
     ///
     /// * `ui` - Where to draw (the app's settings window)
+    /// * `registry` - Address of the community plugin list
     ///
     /// # Returns
     ///
     /// A request for the app (pick a folder, open the folder), if one was made
-    pub fn plugin_settings_ui(&mut self, ui: &mut egui::Ui) -> Option<PluginPageRequest> {
+    pub fn plugin_settings_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        registry: &str,
+    ) -> Option<PluginPageRequest> {
         let mut request = None;
         let plugins = self.plugins.get_mut();
         ui.horizontal(|ui| {
@@ -887,6 +1016,14 @@ impl super::Workspace {
         if problem.is_some() {
             self.error = problem;
         }
+        ui.separator();
+        egui::CollapsingHeader::new(t("Community plugins"))
+            .default_open(true)
+            .show(ui, |ui| {
+                let downloads = self.root.join(super::community::DOWNLOADS_FOLDER);
+                self.community
+                    .ui(ui, registry, self.plugins.get_mut(), &downloads);
+            });
         request
     }
 }
@@ -979,4 +1116,39 @@ fn plugin_entry(
         Ok(())
     })
     .inner
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn replacement(start: u32, end: u32, text: &str) -> Replacement {
+        Replacement {
+            start,
+            end,
+            text: text.to_owned(),
+        }
+    }
+
+    #[test]
+    fn merged_replacements_stay_ordered_and_drop_overlaps() {
+        let mut merged = Vec::new();
+        merge_replacements(
+            &mut merged,
+            vec![replacement(2, 4, "a"), replacement(8, 9, "b")],
+        );
+
+        merge_replacements(
+            &mut merged,
+            vec![
+                replacement(0, 1, "c"),
+                replacement(3, 5, "overlap"),
+                replacement(5, 8, "d"),
+                replacement(10, 10, "e"),
+            ],
+        );
+
+        let texts: Vec<&str> = merged.iter().map(|kept| kept.text.as_str()).collect();
+        assert_eq!(texts, ["c", "a", "d", "b", "e"]);
+    }
 }

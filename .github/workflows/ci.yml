@@ -60,3 +60,9 @@ jobs:
       - run: cargo doc --workspace --no-deps
       - name: Build benchmarks
         run: cargo bench --workspace --no-run
+        # Only checks that the benchmarks compile: fat LTO with one codegen unit over
+        # wasmtime and aws-lc runs the ARM64 runner out of memory. Local `cargo bench`
+        # keeps the release settings.
+        env:
+          CARGO_PROFILE_BENCH_LTO: "off"
+          CARGO_PROFILE_BENCH_CODEGEN_UNITS: "16"

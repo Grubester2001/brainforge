@@ -11,6 +11,7 @@
 mod bases;
 mod bookmarks;
 mod canvas;
+mod community;
 mod converter;
 mod doc;
 mod explorer;
@@ -261,6 +262,8 @@ pub struct Workspace {
     /// Installed plugins. A `RefCell` because the reading view, which only borrows
     /// the workspace, asks plugins to draw code blocks.
     plugins: RefCell<PluginManager>,
+    /// The community plugin browser on the Plugins settings page.
+    community: community::Community,
     /// A note export waiting for the app to ask where to save it.
     export_request: Option<ExportRequest>,
     recent: Vec<VaultPath>,
@@ -360,6 +363,7 @@ impl Workspace {
             converter: None,
             files_draft: None,
             plugins: RefCell::new(plugins),
+            community: community::Community::default(),
             export_request: None,
             recent: Vec::new(),
             restore,
@@ -1691,7 +1695,12 @@ impl Workspace {
                     plugins: Some(&self.plugins),
                 };
                 if view.reading {
-                    let (text, document) = doc.rendered();
+                    let generation = self.plugins.borrow().markdown_generation();
+                    let (text, document) = doc.rendered(generation, |source| {
+                        self.plugins
+                            .borrow_mut()
+                            .process_markdown(path.as_str(), source)
+                    });
                     let lookup = Lookup {
                         current_text: Some(text),
                         ..lookup
@@ -1735,7 +1744,11 @@ impl Workspace {
                                 },
                             }),
                             ReadingAction::Hover(target) => *hover = Some((target, path.clone())),
-                            ReadingAction::ToggleTask(byte) => doc.toggle_task(byte),
+                            ReadingAction::ToggleTask(byte) => {
+                                if let Some(byte) = doc.source_byte(byte) {
+                                    doc.toggle_task(byte);
+                                }
+                            }
                         }
                     }
                 } else {

@@ -29,11 +29,19 @@ pub enum ThemeChoice {
     DarkBlue,
     /// Neutral mid-gray backgrounds.
     Gray,
+    /// Black backgrounds, white text and borders, and yellow highlights.
+    HighContrast,
 }
 
 impl ThemeChoice {
     /// Every theme, in menu order.
-    pub const ALL: [Self; 4] = [Self::Dark, Self::Light, Self::DarkBlue, Self::Gray];
+    pub const ALL: [Self; 5] = [
+        Self::Dark,
+        Self::Light,
+        Self::DarkBlue,
+        Self::Gray,
+        Self::HighContrast,
+    ];
 
     /// Name shown in menus, in the active language.
     pub fn label(self) -> &'static str {
@@ -42,6 +50,7 @@ impl ThemeChoice {
             Self::Light => "Light",
             Self::DarkBlue => "Dark blue",
             Self::Gray => "Gray",
+            Self::HighContrast => "High contrast",
         })
     }
 
@@ -57,8 +66,32 @@ impl ThemeChoice {
             Self::Light => Visuals::light(),
             Self::DarkBlue => DARK_BLUE.paint(Visuals::dark()),
             Self::Gray => GRAY.paint(Visuals::dark()),
+            Self::HighContrast => high_contrast(HIGH_CONTRAST.paint(Visuals::dark())),
         }
     }
+}
+
+/// White borders on every control and white text everywhere (dimmed text included),
+/// over the high contrast palette.
+fn high_contrast(mut visuals: Visuals) -> Visuals {
+    let border = Stroke::new(1.0, Color32::WHITE);
+    let widgets = &mut visuals.widgets;
+    for state in [
+        &mut widgets.noninteractive,
+        &mut widgets.inactive,
+        &mut widgets.hovered,
+        &mut widgets.active,
+        &mut widgets.open,
+    ] {
+        state.bg_stroke = border;
+        state.fg_stroke.color = Color32::WHITE;
+    }
+    // Pressed controls are yellow, so their text turns black to stay readable.
+    widgets.active.fg_stroke.color = Color32::BLACK;
+    widgets.hovered.bg_stroke = Stroke::new(2.0, HIGH_CONTRAST_ACCENT);
+    visuals.override_text_color = Some(Color32::WHITE);
+    visuals.selection.stroke = Stroke::new(1.0, Color32::BLACK);
+    visuals
 }
 
 /// Make `visuals` the style of every egui widget.
@@ -145,6 +178,22 @@ const DARK_BLUE: ThemeColors = ThemeColors {
     accent: rgb(0x3b, 0x82, 0xf6),
     text: None,
     link: None,
+};
+
+/// Highlight color of the high contrast theme.
+const HIGH_CONTRAST_ACCENT: Color32 = Color32::from_rgb(0xff, 0xd7, 0x00);
+
+/// Black backgrounds with white text, yellow highlights and cyan links.
+const HIGH_CONTRAST: ThemeColors = ThemeColors {
+    panel: rgb(0x00, 0x00, 0x00),
+    window: rgb(0x00, 0x00, 0x00),
+    extreme: rgb(0x00, 0x00, 0x00),
+    faint: rgb(0x1a, 0x1a, 0x1a),
+    widget: rgb(0x00, 0x00, 0x00),
+    hovered: rgb(0x33, 0x33, 0x33),
+    accent: Some(HexColor(HIGH_CONTRAST_ACCENT)),
+    text: rgb(0xff, 0xff, 0xff),
+    link: rgb(0x5c, 0xe1, 0xff),
 };
 
 /// Neutral mid-gray backgrounds.
@@ -357,6 +406,17 @@ mod tests {
             .collect();
 
         assert_eq!(fills.len(), ThemeChoice::ALL.len());
+    }
+
+    #[test]
+    fn high_contrast_is_white_on_black_with_bordered_controls() {
+        let visuals = ThemeChoice::HighContrast.visuals();
+
+        assert_eq!(visuals.panel_fill, Color32::BLACK);
+        assert_eq!(visuals.override_text_color, Some(Color32::WHITE));
+        assert_eq!(visuals.widgets.inactive.bg_stroke.color, Color32::WHITE);
+        assert_eq!(visuals.widgets.active.bg_fill, HIGH_CONTRAST_ACCENT);
+        assert_eq!(visuals.widgets.active.fg_stroke.color, Color32::BLACK);
     }
 
     #[test]

@@ -98,7 +98,7 @@ vaults and edits notes in source, live preview or reading view.
   - **Appearance:** built-in and user themes, and the interface, text and monospace
     fonts, chosen from the fonts installed on the system.
   - **General:** reopening the last vault, and the interface language.
-- **Themes:** dark (default), light, dark blue and gray, in Settings. Ctrl+scroll zooms.
+- **Themes:** dark (default), light, dark blue, gray and high contrast, in Settings. Ctrl+scroll zooms.
   User themes are TOML files in the `themes` folder next to the settings file
   (Settings > Appearance > Open folder), and apply as soon as they are saved:
 

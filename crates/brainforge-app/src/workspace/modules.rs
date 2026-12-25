@@ -10,7 +10,7 @@ use std::time::Instant;
 use anyhow::{Context as _, Result, anyhow};
 use brainforge_core::{VaultError, VaultPath};
 use chrono::{Local, NaiveDate, NaiveDateTime};
-use egui::{CollapsingHeader, Context, DragValue, TextEdit, Ui};
+use egui::{Context, DragValue, TextEdit, Ui};
 
 use super::util::unique_path;
 use super::{Dialog, OpenIn, Tab, Workspace};
@@ -454,66 +454,64 @@ impl Workspace {
     pub fn module_settings_ui(&mut self, ui: &mut Ui) {
         let modules = &mut self.modules;
         let mut changed = false;
-        CollapsingHeader::new("Core modules").show(ui, |ui| {
-            for module in Module::ALL {
-                changed |= ui
-                    .checkbox(modules.enabled_mut(module), module.label())
-                    .changed();
-                if !modules.enabled(module) {
-                    continue;
-                }
-                ui.indent(module.label(), |ui| match module {
-                    Module::DailyNotes => {
-                        let daily = &mut modules.daily_notes;
-                        changed |= series_settings(ui, &mut daily.series);
-                        changed |= ui
-                            .checkbox(&mut daily.open_on_startup, "Open on startup")
-                            .changed();
-                    }
-                    Module::PeriodicNotes => {
-                        ui.label("Weekly notes");
-                        changed |= series_settings(ui, &mut modules.periodic_notes.weekly);
-                        ui.label("Monthly notes");
-                        changed |= series_settings(ui, &mut modules.periodic_notes.monthly);
-                    }
-                    Module::Templates => {
-                        let templates = &mut modules.templates;
-                        changed |= text_setting(ui, "Template folder", &mut templates.folder);
-                        changed |= text_setting(ui, "Date format", &mut templates.date_format);
-                        changed |= text_setting(ui, "Time format", &mut templates.time_format);
-                    }
-                    Module::UniqueNotes => {
-                        changed |= series_settings(ui, &mut modules.unique_notes.series);
-                    }
-                    Module::FileRecovery => {
-                        let recovery = &mut modules.file_recovery;
-                        changed |= ui
-                            .add(
-                                DragValue::new(&mut recovery.interval_minutes)
-                                    .range(0..=1440)
-                                    .prefix("Snapshot interval: ")
-                                    .suffix(" min"),
-                            )
-                            .changed();
-                        changed |= ui
-                            .add(
-                                DragValue::new(&mut recovery.keep_days)
-                                    .range(1..=3650)
-                                    .prefix("Keep for: ")
-                                    .suffix(" days"),
-                            )
-                            .changed();
-                    }
-                    Module::RandomNote
-                    | Module::WordCount
-                    | Module::SlashCommands
-                    | Module::NoteComposer
-                    | Module::FormatConverter
-                    | Module::Bases
-                    | Module::Canvas => {}
-                });
+        for module in Module::ALL {
+            changed |= ui
+                .checkbox(modules.enabled_mut(module), module.label())
+                .changed();
+            if !modules.enabled(module) {
+                continue;
             }
-        });
+            ui.indent(module.label(), |ui| match module {
+                Module::DailyNotes => {
+                    let daily = &mut modules.daily_notes;
+                    changed |= series_settings(ui, &mut daily.series);
+                    changed |= ui
+                        .checkbox(&mut daily.open_on_startup, "Open on startup")
+                        .changed();
+                }
+                Module::PeriodicNotes => {
+                    ui.label("Weekly notes");
+                    changed |= series_settings(ui, &mut modules.periodic_notes.weekly);
+                    ui.label("Monthly notes");
+                    changed |= series_settings(ui, &mut modules.periodic_notes.monthly);
+                }
+                Module::Templates => {
+                    let templates = &mut modules.templates;
+                    changed |= text_setting(ui, "Template folder", &mut templates.folder);
+                    changed |= text_setting(ui, "Date format", &mut templates.date_format);
+                    changed |= text_setting(ui, "Time format", &mut templates.time_format);
+                }
+                Module::UniqueNotes => {
+                    changed |= series_settings(ui, &mut modules.unique_notes.series);
+                }
+                Module::FileRecovery => {
+                    let recovery = &mut modules.file_recovery;
+                    changed |= ui
+                        .add(
+                            DragValue::new(&mut recovery.interval_minutes)
+                                .range(0..=1440)
+                                .prefix("Snapshot interval: ")
+                                .suffix(" min"),
+                        )
+                        .changed();
+                    changed |= ui
+                        .add(
+                            DragValue::new(&mut recovery.keep_days)
+                                .range(1..=3650)
+                                .prefix("Keep for: ")
+                                .suffix(" days"),
+                        )
+                        .changed();
+                }
+                Module::RandomNote
+                | Module::WordCount
+                | Module::SlashCommands
+                | Module::NoteComposer
+                | Module::FormatConverter
+                | Module::Bases
+                | Module::Canvas => {}
+            });
+        }
         if changed && let Err(error) = self.modules.save(&self.vault) {
             self.error = Some(format!("Cannot save module settings: {error:#}"));
         }

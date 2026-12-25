@@ -8,6 +8,22 @@ All notable changes to BrainForge are recorded here. The format follows
 
 ### Added
 
+- Settings and customization (Phase 8):
+  - The settings window has a page list: General, Editor, Files and links, Appearance,
+    Hotkeys, Core modules and Plugins.
+  - Editor page: text size, line spacing and readable line length with a line width,
+    applied at once to the editor and the reading view and saved with the app settings.
+  - Files and links page (per vault): attachment folder, new link format, wikilinks or
+    Markdown links, and excluded folders.
+  - Changing vault settings only rescans the vault when the excluded folders change.
+  - Fonts: interface, text and monospace fonts chosen from the system's fonts (read
+    in the background only when needed), with egui's fonts kept as fallbacks.
+  - User themes: TOML files in the `themes` folder next to the settings file, with a
+    dark or light base, optional colors and fonts; they reload as soon as a file is
+    saved, and broken files are listed in Settings.
+  - Localization: interface text goes through a translation lookup (English needs no
+    lock or allocation; about 19 ns per translated label); translations are TOML files
+    in the `locales` folder, picked on the General page and applied at once.
 - Core modules, part two (Phase 7b):
   - File recovery: snapshots of a note's file before saves replace it, with an interval
     and retention period, stored outside the vault; a dialog to view and restore them.

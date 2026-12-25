@@ -13,6 +13,7 @@ mod bases;
 mod canvas;
 mod export;
 mod modules;
+mod settings;
 
 use super::*;
 use crate::attachments::ClipboardImage;

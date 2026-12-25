@@ -33,7 +33,12 @@ pub enum AttachmentFolder {
 
 impl AttachmentFolder {
     /// Parse Obsidian's `attachmentFolderPath` syntax; invalid values fall back to the root.
-    fn parse(value: &str) -> Self {
+    ///
+    /// # Arguments
+    ///
+    /// * `value` - `/` (vault root), `./` (same folder as the note), `./name`
+    ///   (subfolder of the note's folder) or `name` (a folder in the vault)
+    pub fn parse(value: &str) -> Self {
         match value.trim().trim_end_matches('/') {
             "" => Self::VaultRoot,
             "." => Self::SameAsNote,
@@ -44,8 +49,8 @@ impl AttachmentFolder {
         }
     }
 
-    /// Obsidian's `attachmentFolderPath` syntax for this value.
-    fn to_setting(&self) -> String {
+    /// Obsidian's `attachmentFolderPath` syntax for this value (see [`Self::parse`]).
+    pub fn to_setting(&self) -> String {
         match self {
             Self::VaultRoot => "/".to_owned(),
             Self::SameAsNote => "./".to_owned(),

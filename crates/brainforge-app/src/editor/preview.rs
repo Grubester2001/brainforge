@@ -2,6 +2,7 @@
 //! headings large, links as their text), and lines inside code blocks, frontmatter
 //! and display math keep their source with a code style.
 
+use crate::appearance::NoteLayout;
 use std::ops::Range;
 
 use brainforge_markdown::{Block, BlockKind, Destination, Inline, InlineKind, parse_document};
@@ -35,6 +36,8 @@ pub struct EditorStyle {
     pub cursor: Color32,
     /// Misspelled-word underline.
     pub error: Color32,
+    /// Height of a line of text, in points.
+    pub line_height: f32,
 }
 
 impl EditorStyle {
@@ -43,15 +46,21 @@ impl EditorStyle {
     /// # Arguments
     ///
     /// * `visuals` - Current egui visuals
-    /// * `font_size` - Body font size in points
-    pub fn from_visuals(visuals: &egui::Visuals, font_size: f32) -> Self {
+    /// * `layout` - Text size and line spacing
+    /// * `text_family` - Font family of body text (see [`crate::fonts::text_family`])
+    pub fn from_visuals(
+        visuals: &egui::Visuals,
+        layout: NoteLayout,
+        text_family: egui::FontFamily,
+    ) -> Self {
+        let font_size = layout.text_size;
         let highlight = if visuals.dark_mode {
             Color32::from_rgba_unmultiplied(0xc8, 0xa8, 0x2c, 0x70)
         } else {
             Color32::from_rgba_unmultiplied(0xff, 0xe0, 0x4a, 0xa0)
         };
         Self {
-            body: FontId::proportional(font_size),
+            body: FontId::new(font_size, text_family),
             mono: FontId::monospace(font_size * 0.9),
             text: visuals.text_color(),
             weak: visuals.weak_text_color(),
@@ -63,18 +72,22 @@ impl EditorStyle {
             find_match: Color32::from_rgba_unmultiplied(0xff, 0xa5, 0x00, 0x60),
             cursor: visuals.text_cursor.stroke.color,
             error: visuals.error_fg_color,
+            line_height: layout.line_height(),
         }
     }
 
     /// Format for plain body text.
     pub fn plain(&self) -> TextFormat {
-        TextFormat::simple(self.body.clone(), self.text)
+        let mut format = TextFormat::simple(self.body.clone(), self.text);
+        format.line_height = Some(self.line_height);
+        format
     }
 
     /// Format for source code.
     pub fn code(&self) -> TextFormat {
         let mut format = TextFormat::simple(self.mono.clone(), self.text);
         format.background = self.code_bg;
+        format.line_height = Some(self.line_height);
         format
     }
 
@@ -698,7 +711,11 @@ mod tests {
     use super::*;
 
     fn style() -> EditorStyle {
-        EditorStyle::from_visuals(&egui::Visuals::dark(), 16.0)
+        EditorStyle::from_visuals(
+            &egui::Visuals::dark(),
+            NoteLayout::default(),
+            egui::FontFamily::Proportional,
+        )
     }
 
     fn shown_text(preview: &Preview) -> String {

@@ -21,10 +21,10 @@ use super::preview::{
     BlockContext, EditorStyle, Hit, HitTarget, LineKind, Preview, Segment, preview_line,
     shown_index, source_column,
 };
+use crate::appearance::NoteLayout;
 use crate::diagrams::{DiagramCache, DiagramImage};
+use crate::fonts;
 
-/// Body font size in points (before UI zoom).
-pub const FONT_SIZE: f32 = 16.0;
 /// Space around the text.
 const PADDING: f32 = 12.0;
 /// Extra space below each line.
@@ -216,7 +216,8 @@ pub struct EditorState {
     scroll_offset: f32,
     restore_scroll: Option<f32>,
     heights: Vec<f32>,
-    layout_key: Option<(u32, EditorMode, u32)>,
+    /// Wrap width, mode, text size and line height the cached heights were laid out at.
+    layout_key: Option<(u32, EditorMode, u32, u32)>,
     context: Option<(u64, Arc<BlockContext>)>,
     drawn: Vec<DrawnLine>,
     preferred_x: Option<f32>,
@@ -336,7 +337,8 @@ pub fn show(
 }
 
 fn show_view(ui: &mut Ui, state: &mut EditorState, env: &mut EditorEnv<'_>) -> EditorOutput {
-    let style = EditorStyle::from_visuals(ui.visuals(), FONT_SIZE);
+    let layout = NoteLayout::of(ui.ctx());
+    let style = EditorStyle::from_visuals(ui.visuals(), layout, fonts::text_family(ui.ctx()));
     let mut output = EditorOutput::default();
     let revision = state.buffer.revision();
     if state.find.open {
@@ -349,7 +351,9 @@ fn show_view(ui: &mut Ui, state: &mut EditorState, env: &mut EditorEnv<'_>) -> E
         scroll = scroll.vertical_scroll_offset(offset);
     }
     let shown = scroll.show_viewport(ui, |ui, viewport| {
-        body(ui, state, env, &style, viewport, &mut output);
+        layout.column(ui, PADDING, |ui| {
+            body(ui, state, env, &style, viewport, &mut output);
+        });
     });
     state.scroll_offset = shown.state.clamped_offset().y;
     output.changed = state.buffer.revision() != revision;
@@ -367,7 +371,7 @@ fn body(
 ) {
     let width = ui.available_width();
     let wrap_width = (width - 2.0 * PADDING).max(40.0);
-    let estimate = style.body.size * 1.3 + LINE_GAP;
+    let estimate = style.line_height + LINE_GAP;
     let total: f32 = state
         .heights
         .iter()
@@ -426,7 +430,12 @@ fn body(
         let lines = (0..buffer.len_lines()).map(|line| buffer.line_text(line));
         state.context = Some((revision, Arc::new(BlockContext::new(lines))));
     }
-    let key = (wrap_width.to_bits(), env.mode, style.body.size.to_bits());
+    let key = (
+        wrap_width.to_bits(),
+        env.mode,
+        style.body.size.to_bits(),
+        style.line_height.to_bits(),
+    );
     if state.layout_key != Some(key) {
         state.layout_key = Some(key);
         state.heights.fill(f32::NAN);
@@ -466,7 +475,7 @@ fn layout_visible(
     rect: Rect,
     viewport: Rect,
 ) {
-    let estimate = style.body.size * 1.3 + LINE_GAP;
+    let estimate = style.line_height + LINE_GAP;
     let margin = viewport.height() * 0.5;
     let (view_top, view_bottom) = (viewport.min.y - margin, viewport.max.y + margin);
     let active = state.buffer.selected_lines();
@@ -492,7 +501,7 @@ fn layout_visible(
                 &is_active,
                 wrap_width,
             );
-            let height = shape_height(&shape);
+            let height = shape_height(&shape, style);
             state.heights[line] = height;
             drawn.push(DrawnLine {
                 line,
@@ -628,11 +637,11 @@ fn fit(size: Vec2, width: f32) -> Vec2 {
     size * scale
 }
 
-fn shape_height(shape: &Shape) -> f32 {
+fn shape_height(shape: &Shape, style: &EditorStyle) -> f32 {
     match shape {
         Shape::Text { galley, .. } => galley.size().y + LINE_GAP,
         Shape::Image { size, .. } | Shape::Diagram(_, size) => size.y + LINE_GAP,
-        Shape::Rule => FONT_SIZE + LINE_GAP,
+        Shape::Rule => style.body.size + LINE_GAP,
         Shape::Hidden => 0.0,
     }
 }
@@ -1041,7 +1050,7 @@ fn handle_key(
             keep_preferred_x = true;
         }
         Key::PageUp | Key::PageDown => {
-            let lines = (ui.clip_rect().height() / (FONT_SIZE * 1.3)).max(1.0) as usize;
+            let lines = (ui.clip_rect().height() / layout.style.line_height).max(1.0) as usize;
             buffer.move_heads(shift, |buffer, selection| {
                 let line = buffer.line_of(selection.head);
                 let column = selection.head - buffer.line_start(line);
@@ -1632,7 +1641,8 @@ fn range_rects(galley: &Galley, range: Range<usize>, past_end: bool) -> Vec<Rect
             let left = placed.pos.x + placed.row.x_offset(CharIndex(from - row_start));
             let mut right = placed.pos.x + placed.row.x_offset(CharIndex(to - row_start));
             if extend {
-                right += FONT_SIZE * 0.3;
+                // A sliver past the last character shows the line break is selected.
+                right += placed.row.size.y * 0.2;
             }
             rects.push(Rect::from_min_max(
                 pos2(left, placed.pos.y),

@@ -142,7 +142,7 @@ impl<F: VaultFs> Vault<F> {
     }
 
     /// Replace the settings and save them to `.brainforge/settings.toml`; the vault is
-    /// rescanned so a changed excluded-folder list takes effect.
+    /// rescanned when the excluded-folder list changed, so the change takes effect.
     ///
     /// # Arguments
     ///
@@ -153,8 +153,10 @@ impl<F: VaultFs> Vault<F> {
     /// Returns an error if the settings cannot be saved or the rescan fails.
     pub fn set_settings(&mut self, settings: VaultSettings) -> VaultResult<()> {
         settings.save(&self.fs)?;
+        // Only the excluded folders decide which files are indexed.
+        let rescan = settings.excluded_folders() != self.settings.excluded_folders();
         self.settings = settings;
-        self.rescan()
+        if rescan { self.rescan() } else { Ok(()) }
     }
 
     /// Save the index to a metadata cache file for the next [`Vault::load`].

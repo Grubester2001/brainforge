@@ -4,6 +4,7 @@
 //! everything else lives in this library so benchmarks and tests can use it.
 
 pub mod app;
+pub mod appearance;
 pub mod attachments;
 pub mod bases;
 pub mod canvas;
@@ -11,8 +12,10 @@ pub mod commands;
 pub mod config;
 pub mod diagrams;
 pub mod editor;
+pub mod fonts;
 pub mod fuzzy;
 pub mod graph;
+pub mod i18n;
 pub mod icons;
 pub mod logging;
 pub mod media;
@@ -23,4 +26,5 @@ pub mod reading;
 pub mod recovery;
 pub mod search;
 pub mod theme;
+pub mod user_files;
 pub mod workspace;

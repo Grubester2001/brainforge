@@ -84,7 +84,38 @@ vaults and edits notes in source, live preview or reading view.
     other apps store are kept when the file is saved.
 - **Command palette (Ctrl+P)** lists every action. **Hotkeys** can be changed in Settings,
   which warns when two commands share a shortcut.
+- **Settings (Ctrl+Comma)** has pages for General, Editor, Files and links, Appearance,
+  Hotkeys, Core modules and Plugins. Every change applies at once. App settings are saved
+  in the platform config folder; vault settings (Files and links, Core modules) in the
+  vault's `.brainforge` folder.
+  - **Editor:** text size, line spacing, and readable line length (lines kept at most a
+    set width, centered in wide panes) for both editing and reading.
+  - **Files and links:** where new attachments go, the format of new links (shortest,
+    relative or absolute path), wikilinks or Markdown links, and folders excluded from
+    the vault.
+  - **Appearance:** built-in and user themes, and the interface, text and monospace
+    fonts, chosen from the fonts installed on the system.
+  - **General:** reopening the last vault, and the interface language.
 - **Themes:** dark (default), light, dark blue and gray, in Settings. Ctrl+scroll zooms.
+  User themes are TOML files in the `themes` folder next to the settings file
+  (Settings > Appearance > Open folder), and apply as soon as they are saved:
+
+  ```toml
+  name = "Forest"
+  base = "dark"          # or "light"
+
+  [colors]               # each one optional: panel, window, extreme, faint, widget,
+  panel = "#1b2b22"      # hovered, accent, text, link
+  accent = "#3fa66b"
+
+  [fonts]                # optional: interface, text, monospace
+  text = "Georgia"
+  ```
+- **Languages:** English is built in. A translation is a TOML file in the `locales`
+  folder next to the settings file, mapping English text to translated text
+  (`name = "Deutsch"` and a `[messages]` table with entries such as
+  `"Settings" = "Einstellungen"`; `{name}` placeholders are kept). Choose it in
+  Settings > General.
 - **Notes save automatically** two seconds after you stop typing. If a note changes on
   disk while you have unsaved edits, BrainForge asks which version to keep instead of
   overwriting; on exit an unresolved conflict is saved as `Note (conflicted copy).md`.

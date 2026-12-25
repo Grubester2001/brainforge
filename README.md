@@ -62,7 +62,9 @@ vaults and edits notes in source, live preview or reading view.
   - **File recovery:** before a save replaces a note's file, the old version is kept as
     a snapshot (at most one every five minutes per note, kept for seven days). "Open
     saved snapshots" shows them and restores one as an edit that can be undone.
-    Snapshots are stored beside the metadata cache, outside the vault.
+    Snapshots are stored beside the metadata cache, outside the vault. If BrainForge
+    crashes, every unsaved note is saved as a snapshot first, and a crash report (no
+    note text) is written beside the logs; the next start says where both are.
   - **Format converter** (off by default): rewrites notes written in other apps into
     Obsidian's Markdown: Bear `::highlights::` and Roam `^^highlights^^` to `==text==`,
     Roam `{{[[TODO]]}}` tasks to checkboxes, Roam `#[[multi word]]` tags to
@@ -96,7 +98,7 @@ vaults and edits notes in source, live preview or reading view.
   - **Appearance:** built-in and user themes, and the interface, text and monospace
     fonts, chosen from the fonts installed on the system.
   - **General:** reopening the last vault, and the interface language.
-- **Themes:** dark (default), light, dark blue and gray, in Settings. Ctrl+scroll zooms.
+- **Themes:** dark (default), light, dark blue, gray and high contrast, in Settings. Ctrl+scroll zooms.
   User themes are TOML files in the `themes` folder next to the settings file
   (Settings > Appearance > Open folder), and apply as soon as they are saved:
 

@@ -193,11 +193,14 @@ fn typing_marks_unsaved_and_ctrl_s_saves() {
 
     type_into_editor(&mut harness, "Hi ");
     harness.get_by_label("Unsaved");
+    // The unsaved note is handed to the crash handler until it is saved.
+    assert!(harness.state().unsaved_signature.is_some());
     harness.key_press_modifiers(Modifiers::COMMAND, Key::S);
     harness.run();
 
     harness.get_by_label("Saved");
     assert!(read(&fixture, "Home.md").starts_with("Hi # Home"));
+    assert!(harness.state().unsaved_signature.is_none());
 }
 
 #[test]

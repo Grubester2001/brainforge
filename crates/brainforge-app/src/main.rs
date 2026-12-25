@@ -7,11 +7,14 @@
 use anyhow::{Result, anyhow};
 
 use brainforge_app::app::{self, APP_NAME, BrainForgeApp};
-use brainforge_app::logging;
+use brainforge_app::{crash, logging};
 
 fn main() -> Result<()> {
     // Bound to a name (not `_`) so the guard lives until `main` returns and flushes logs.
-    let _log_guard = logging::init(&logging::default_log_dir()?)?;
+    let log_dir = logging::default_log_dir()?;
+    let _log_guard = logging::init(&log_dir)?;
+    // Crash reports go beside the logs; the app finds them there at the next start.
+    crash::install(log_dir);
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting {APP_NAME}");
 
     let options = eframe::NativeOptions {

@@ -8,6 +8,11 @@ All notable changes to BrainForge are recorded here. The format follows
 
 ### Added
 
+- Crash handling (Phase 10): a panic hook saves every unsaved note to file recovery and
+  writes a crash report (version, platform, message, location and backtrace; no note
+  text) beside the logs. The next start shows where the report is.
+- High contrast theme (Phase 10): white text and control borders on black, with yellow
+  highlights and cyan links.
 - Plugin system, part two (Phase 9b):
   - Markdown processors: a plugin can rewrite a note for the reading view by returning
     byte ranges to replace (`process-markdown`). The note itself never changes, and task

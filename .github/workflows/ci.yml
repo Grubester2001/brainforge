@@ -13,6 +13,9 @@ env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
   RUSTDOCFLAGS: -D warnings
+  # Line tables keep test backtraces readable at a fraction of full debug info's memory
+  # and link time.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   fmt:
@@ -47,6 +50,11 @@ jobs:
           # Example plugins are WebAssembly components; the plugin tests build them.
           targets: wasm32-wasip2
       - uses: Swatinem/rust-cache@v2
+      # With dependencies cached, every workspace crate compiles at once; on the ARM64
+      # runner that runs out of memory and the runner is shut down.
+      - name: Limit parallel compiles on ARM64
+        if: matrix.os == 'ubuntu-24.04-arm'
+        run: echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
       - name: Install Linux windowing and audio libraries
         if: runner.os == 'Linux'
         run: >

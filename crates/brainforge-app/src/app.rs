@@ -14,8 +14,9 @@ use egui::{
 use crate::attachments::{ImageClipboard, SystemClipboard};
 use crate::commands::{Command, Hotkeys};
 use crate::config::{AppConfig, default_cache_dir, default_config_path};
+use crate::crash;
 use crate::fonts::{FontChoice, SystemFonts};
-use crate::i18n::{self, Catalog, Locale};
+use crate::i18n::{self, Catalog, Locale, t};
 use crate::icons::{Icon, icon_button};
 use crate::palette::{Chosen, CommandPalette};
 use crate::picker::{self, FolderDialog, NativeFolderDialog, PickerAction, PickerState};
@@ -89,6 +90,8 @@ pub struct AppPaths {
     pub config: Option<PathBuf>,
     /// Folder for per-vault metadata caches.
     pub cache_dir: Option<PathBuf>,
+    /// Folder the crash handler writes reports to.
+    pub crash_reports: Option<PathBuf>,
 }
 
 impl AppPaths {
@@ -99,6 +102,7 @@ impl AppPaths {
         Self {
             config: default_config_path().map_err(warn).ok(),
             cache_dir: default_cache_dir().map_err(warn).ok(),
+            crash_reports: crate::logging::default_log_dir().map_err(warn).ok(),
         }
     }
 
@@ -146,6 +150,8 @@ pub struct BrainForgeApp {
     locales: Option<TomlFolder<Locale>>,
     /// Safe mode for this run only (`--safe-mode`), whatever the settings say.
     forced_safe_mode: bool,
+    /// Report of a crash in the last run, shown until the user closes the notice.
+    crash_report: Option<PathBuf>,
 }
 
 impl BrainForgeApp {
@@ -193,6 +199,7 @@ impl BrainForgeApp {
         let themes = paths
             .user_folder(THEMES_FOLDER)
             .map(|folder| ThemeLibrary::open(folder, ctx));
+        let crash_report = paths.crash_reports.as_deref().and_then(crash::take_pending);
         let mut app = Self {
             config,
             paths,
@@ -209,6 +216,7 @@ impl BrainForgeApp {
             themes,
             locales: None,
             forced_safe_mode: false,
+            crash_report,
         };
         app.apply_appearance(ctx);
         if let Some(vault) = startup {
@@ -264,6 +272,32 @@ impl BrainForgeApp {
     fn close_vault(&mut self) {
         if let Some(mut workspace) = self.workspace.take() {
             workspace.close();
+        }
+    }
+
+    /// After a crash in the last run: where the report is and where unsaved notes went.
+    fn crash_notice(&mut self, ctx: &Context) {
+        let Some(report) = &self.crash_report else {
+            return;
+        };
+        let mut close = false;
+        let modal = egui::Modal::new(egui::Id::unique("brainforge-crash-notice")).show(ctx, |ui| {
+            ui.set_max_width(520.0);
+            ui.heading(t("BrainForge closed unexpectedly"));
+            ui.label(t(
+                "Notes that were not saved were kept in File recovery. A crash report was \
+                 written to:",
+            ));
+            ui.monospace(report.display().to_string());
+            ui.horizontal(|ui| {
+                if ui.button(t("Show report")).clicked() {
+                    (self.services.opener)(&report.display().to_string());
+                }
+                close = ui.button(t("OK")).clicked();
+            });
+        });
+        if close || modal.should_close() {
+            self.crash_report = None;
         }
     }
 
@@ -414,6 +448,7 @@ impl App for BrainForgeApp {
         }
         self.record_hotkey(&ctx);
         self.dispatch_hotkeys(&ctx);
+        self.crash_notice(&ctx);
         self.ribbon(ui);
         self.settings_window(&ctx);
         // The closure borrows only `self.workspace`, so `self.palette` can be borrowed
@@ -560,6 +595,7 @@ mod tests {
         let paths = AppPaths {
             config: Some(config.to_path_buf()),
             cache_dir: config.parent().map(Path::to_path_buf),
+            crash_reports: config.parent().map(|folder| folder.join("reports")),
         };
         Harness::builder()
             .with_size(Vec2::new(1000.0, 700.0))
@@ -569,6 +605,34 @@ mod tests {
             .build_eframe(move |creation_context| {
                 BrainForgeApp::with_parts(&creation_context.egui_ctx, paths, fake_services())
             })
+    }
+
+    #[test]
+    fn a_crash_in_the_last_run_is_reported_once() {
+        // Arrange
+        let folder = tempfile::tempdir().unwrap();
+        let config = folder.path().join("settings.toml");
+        let report = crash::write_report(&folder.path().join("reports"), "boom").unwrap();
+        let mut harness = harness_with(&config);
+        harness.run();
+
+        // Act
+        harness.get_by_label("BrainForge closed unexpectedly");
+        harness.get_by_label(&report.display().to_string());
+        harness.get_by_label("OK").click();
+        harness.run();
+
+        // Assert
+        assert!(
+            harness
+                .query_by_label("BrainForge closed unexpectedly")
+                .is_none()
+        );
+        assert!(
+            harness_with(&config)
+                .query_by_label("BrainForge closed unexpectedly")
+                .is_none()
+        );
     }
 
     fn harness() -> Harness<'static, BrainForgeApp> {

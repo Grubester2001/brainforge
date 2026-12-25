@@ -49,6 +49,11 @@ impl Recovery {
             last: HashMap::new(),
         }
     }
+
+    /// The vault's snapshot store.
+    pub fn store(&self) -> &SnapshotStore {
+        &self.store
+    }
 }
 
 /// The open snapshot dialog of one note.

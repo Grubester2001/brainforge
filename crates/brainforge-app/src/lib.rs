@@ -22,6 +22,7 @@ pub mod media;
 pub mod modules;
 pub mod palette;
 pub mod picker;
+pub mod plugin_ui;
 pub mod reading;
 pub mod recovery;
 pub mod search;

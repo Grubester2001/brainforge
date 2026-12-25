@@ -1,0 +1,13 @@
+[package]
+name = "word-stats"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# A `cdylib` built for wasm32-wasip2 is a WebAssembly component.
+crate-type = ["cdylib"]
+
+[dependencies]
+brainforge-plugin-sdk = { path = "../../../crates/brainforge-plugin-sdk" }

@@ -1,0 +1,22 @@
+# Example plugins, built for `wasm32-wasip2`:
+#
+#     cargo build --release --target wasm32-wasip2
+#
+# This is a workspace of its own so the app's workspace never builds it for the host.
+[workspace]
+members = ["word-stats", "sandbox-probe"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[profile.release]
+# Small components: optimize for size, one codegen unit, no symbols.
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

@@ -19,6 +19,7 @@ mod lookup;
 mod modules;
 mod panes;
 mod persist;
+mod plugins;
 mod recovery;
 mod search;
 mod settings;
@@ -28,14 +29,16 @@ mod util;
 
 pub(crate) use self::util::write_vault_file;
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context as _, Result};
-use brainforge_core::{MetadataCache, Vault, VaultPath, VaultWatcher};
+use brainforge_core::{MetadataCache, OsFs, Vault, VaultPath, VaultWatcher};
 use brainforge_markdown::{CodeTheme, Subpath};
+use brainforge_plugin::VaultAccess;
+use brainforge_plugin::api::Event as PluginEvent;
 use egui::{
     Align, Area, CentralPanel, Context, Event, Frame, Id, Key, Layout, Modal, Order, Panel, Pos2,
     Rect, RichText, Role, ScrollArea, TextEdit, Ui, ViewportBuilder, ViewportId, WidgetInfo, vec2,
@@ -52,6 +55,7 @@ use self::lookup::{Lookup, Names};
 use self::modules::Chooser;
 use self::panes::{Pane, PaneId, PaneTree, SplitAxis, Tab, TabContent};
 use self::persist::SavedWorkspace;
+pub use self::plugins::{PluginCommand, PluginManager, PluginPageRequest};
 use self::recovery::{History, Recovery};
 use self::search::SearchPane;
 use self::settings::FilesDraft;
@@ -254,6 +258,9 @@ pub struct Workspace {
     converter: Option<Converter>,
     /// Fields of the "Files and links" settings page being typed in.
     files_draft: Option<FilesDraft>,
+    /// Installed plugins. A `RefCell` because the reading view, which only borrows
+    /// the workspace, asks plugins to draw code blocks.
+    plugins: RefCell<PluginManager>,
     /// A note export waiting for the app to ask where to save it.
     export_request: Option<ExportRequest>,
     recent: Vec<VaultPath>,
@@ -315,6 +322,8 @@ impl Workspace {
         let search = SearchService::start(root, search_folder.as_deref())?;
         search.sync(&vault);
         let queries = QueryBlocks::new(search.handle().clone());
+        // Plugins start once the app has said whether safe mode is on.
+        let plugins = PluginManager::new(root, plugin_access(&vault, root), true);
         Ok(Self {
             root: root.to_path_buf(),
             vault,
@@ -350,6 +359,7 @@ impl Workspace {
             history: None,
             converter: None,
             files_draft: None,
+            plugins: RefCell::new(plugins),
             export_request: None,
             recent: Vec::new(),
             restore,
@@ -627,6 +637,7 @@ impl Workspace {
             self.open_startup_note(&ctx);
         }
         self.poll_watcher(&ctx);
+        self.poll_plugins(&ctx);
         self.autosave();
         self.panels.poll();
         self.handle_drops(&ctx);
@@ -668,6 +679,7 @@ impl Workspace {
         self.show_history(&ctx);
         self.show_converter(&ctx);
         self.show_dialog(&ctx);
+        self.plugin_notices(&ctx);
         for action in actions {
             self.apply(&ctx, action, io.opener);
         }
@@ -1293,6 +1305,10 @@ impl Workspace {
         if !structural {
             self.search.update(&self.vault, changes.paths());
         }
+        let plugins = self.plugins.get_mut();
+        for path in changes.paths() {
+            plugins.broadcast(&PluginEvent::FileChanged(path.as_str().to_owned()));
+        }
         for (path, doc) in &mut self.docs {
             let touched = changes.needs_rescan()
                 || changes
@@ -1672,6 +1688,7 @@ impl Workspace {
                     current_text: None,
                     queries: &self.queries,
                     modules: &self.modules,
+                    plugins: Some(&self.plugins),
                 };
                 if view.reading {
                     let (text, document) = doc.rendered();
@@ -1902,6 +1919,14 @@ impl Workspace {
             .and_then(|path| self.vault.index().id(path))
             .map_or(0, |id| self.vault.index().backlinks(id).len());
         let word_count = self.modules.word_count.enabled;
+        // Copied out first, since `active_note_tab` borrows all of `self`; usually
+        // empty, and an empty `Vec` does not allocate.
+        let statuses: Vec<String> = self
+            .plugins
+            .get_mut()
+            .statuses()
+            .map(str::to_owned)
+            .collect();
         let Some((tab, docs)) = self.active_note_tab() else {
             ui.weak(" ");
             return;
@@ -1926,6 +1951,9 @@ impl Workspace {
             } else {
                 "Saved"
             });
+            for status in &statuses {
+                ui.label(status);
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.selectable_label(view.reading, "Reading").clicked() {
                     view.reading = true;
@@ -2037,6 +2065,7 @@ impl Workspace {
             current_text: Some(&hover.text),
             queries: &self.queries,
             modules: &self.modules,
+            plugins: Some(&self.plugins),
         };
         let response = Area::new(Id::unique("brainforge-hover-preview"))
             .order(Order::Foreground)
@@ -2252,6 +2281,14 @@ fn note_banners(
     }
     if let Err(failure) = result {
         *error = Some(format!("{failure:#}"));
+    }
+}
+
+/// The files plugins may reach: the vault, without its excluded folders.
+fn plugin_access(vault: &Vault, root: &Path) -> VaultAccess {
+    VaultAccess {
+        fs: std::sync::Arc::new(OsFs::new(root)),
+        excluded: vault.settings().excluded_folders().to_vec(),
     }
 }
 

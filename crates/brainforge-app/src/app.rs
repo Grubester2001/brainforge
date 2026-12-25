@@ -17,7 +17,7 @@ use crate::config::{AppConfig, default_cache_dir, default_config_path};
 use crate::fonts::{FontChoice, SystemFonts};
 use crate::i18n::{self, Catalog, Locale};
 use crate::icons::{Icon, icon_button};
-use crate::palette::CommandPalette;
+use crate::palette::{Chosen, CommandPalette};
 use crate::picker::{self, FolderDialog, NativeFolderDialog, PickerAction, PickerState};
 use crate::theme::{self, ThemeLibrary};
 use crate::user_files::TomlFolder;
@@ -144,6 +144,8 @@ pub struct BrainForgeApp {
     themes: Option<ThemeLibrary>,
     /// Translations offered in the settings window, read while it is open.
     locales: Option<TomlFolder<Locale>>,
+    /// Safe mode for this run only (`--safe-mode`), whatever the settings say.
+    forced_safe_mode: bool,
 }
 
 impl BrainForgeApp {
@@ -206,12 +208,29 @@ impl BrainForgeApp {
             applied_fonts: None,
             themes,
             locales: None,
+            forced_safe_mode: false,
         };
         app.apply_appearance(ctx);
         if let Some(vault) = startup {
             app.open_vault(ctx, &vault);
         }
         app
+    }
+
+    /// Keep every plugin off for this run, without changing the saved settings.
+    ///
+    /// # Arguments
+    ///
+    /// * `forced` - True to start in safe mode
+    #[must_use]
+    pub fn with_forced_safe_mode(mut self, forced: bool) -> Self {
+        self.forced_safe_mode = forced;
+        self
+    }
+
+    /// True if plugins are kept off, by the settings or for this run.
+    fn safe_mode(&self) -> bool {
+        self.forced_safe_mode || self.config.safe_mode()
     }
 
     /// The open workspace, if a vault is open.
@@ -405,10 +424,30 @@ impl App for BrainForgeApp {
                 .as_ref()
                 .is_none_or(|open| open.command_available(command))
         };
-        if let Some(command) = self.palette.show(&ctx, &self.hotkeys, available) {
-            self.run_command(&ctx, command);
+        let plugin_commands = workspace.as_ref().map(|open| open.plugin_commands());
+        let chosen = self.palette.show(
+            &ctx,
+            &self.hotkeys,
+            available,
+            plugin_commands.as_deref().unwrap_or_default(),
+        );
+        let plugin_command = match chosen {
+            Some(Chosen::Plugin(index)) => plugin_commands
+                .as_deref()
+                .and_then(|commands| commands.get(index))
+                .cloned(),
+            _ => None,
+        };
+        drop(plugin_commands);
+        match (chosen, plugin_command, &mut self.workspace) {
+            (Some(Chosen::Command(command)), _, _) => self.run_command(&ctx, command),
+            (_, Some(command), Some(workspace)) => workspace.run_plugin_command(&command),
+            _ => {}
         }
+        let safe_mode = self.safe_mode();
         if let Some(workspace) = &mut self.workspace {
+            // Plugins start on the first frame, once safe mode is known.
+            workspace.set_plugin_safe_mode(safe_mode);
             let mut io = WorkspaceIo {
                 clipboard: self.services.clipboard.as_mut(),
                 opener: self.services.opener.as_ref(),
@@ -794,6 +833,24 @@ mod tests {
                 .as_deref(),
             Some("Hack")
         );
+    }
+
+    #[test]
+    fn safe_mode_is_saved_from_the_plugins_page() {
+        // Arrange
+        let folder = tempfile::tempdir().unwrap();
+        let config = folder.path().join("settings.toml");
+        let mut harness = harness_with(&config);
+        harness.run();
+        open_settings(&mut harness, "Plugins");
+
+        // Act
+        harness.get_by_label("Safe mode").click();
+        harness.run();
+
+        // Assert
+        assert!(AppConfig::load(&config).unwrap().safe_mode());
+        harness.get_by_label("Open a vault to manage its plugins.");
     }
 
     #[test]

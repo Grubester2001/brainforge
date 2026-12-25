@@ -148,6 +148,26 @@ vaults and edits notes in source, live preview or reading view.
 
 Every shortcut can be changed in Settings.
 
+### Plugins
+
+Plugins are WebAssembly components that run in a sandbox. Each one lives in
+`<vault>/.brainforge/plugins/<id>/` with a `plugin.toml` and a `plugin.wasm`.
+
+- **Settings > Plugins** installs a plugin from a folder (a newer version replaces an
+  installed one and keeps its settings). It also switches plugins on and off, grants
+  the permissions a plugin asks for, shows a plugin's options, and uninstalls plugins.
+- A plugin can add commands to the palette, views to a **Plugins** tab in the right
+  sidebar, text to the status bar, and drawings for its own kinds of code blocks.
+- A plugin cannot reach files, the network or other programs. It reads or writes vault
+  files only through BrainForge, and only with the `vault-read` or `vault-write`
+  permission. Hidden and excluded folders stay out of its reach.
+- Each call gets a fixed amount of processing time and at most 64 MB of memory. A plugin
+  that goes over is stopped and shown as failed, and the app keeps running.
+- **Safe mode** (Settings > Plugins, or starting with `brainforge --safe-mode`) keeps
+  every plugin off.
+
+To write a plugin in Rust, see [examples/plugins](examples/plugins/README.md).
+
 ### Search syntax
 
 Words match at the start of a word anywhere in a note's name or text, ignoring case;
@@ -246,6 +266,14 @@ Export of a 100-section note, about 40 pages (`cargo bench -p brainforge-export`
 | HTML | ~9 ms |
 | PDF | ~30 ms |
 
+Plugins (`cargo bench -p brainforge-plugin`, the `word-stats` example):
+
+| Operation | Time |
+| --- | --- |
+| Compile and start a plugin (background thread) | ~12 ms |
+| Draw a 1,000-word code block (strings both ways) | ~6 µs |
+| Draw a settings view | ~0.6 µs |
+
 Measured on a 20-thread x86-64 Windows desktop with a warm OS file cache.
 
 ## Platforms
@@ -274,6 +302,12 @@ cargo test --workspace                       # run all tests
 cargo bench --workspace                      # run benchmarks
 ```
 
+The plugin tests build the example plugins, which needs the WebAssembly target:
+
+```sh
+rustup target add wasm32-wasip2
+```
+
 ## Workspace
 
 | Crate | Responsibility |
@@ -282,7 +316,8 @@ cargo bench --workspace                      # run benchmarks
 | `brainforge-markdown` | Obsidian-flavored Markdown parsing |
 | `brainforge-search` | Full-text search index and query language |
 | `brainforge-export` | Note export to standalone HTML and PDF |
-| `brainforge-plugin` | WASM plugin host and API |
+| `brainforge-plugin` | WASM plugin host: API (`wit/brainforge.wit`), sandbox, manifests |
+| `brainforge-plugin-sdk` | Rust bindings for writing plugins |
 | `brainforge-app` | Desktop application (`brainforge` binary): picker, workspace, editor, viewers |
 | `brainforge-testkit` | Synthetic vault generator for tests and benchmarks |
 

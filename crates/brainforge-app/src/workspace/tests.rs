@@ -13,8 +13,10 @@ mod bases;
 mod canvas;
 mod export;
 mod modules;
+mod plugins;
 mod settings;
 
+use self::super::plugins::PLUGINS_FOLDER;
 use super::*;
 use crate::attachments::ClipboardImage;
 use crate::commands::Hotkeys;

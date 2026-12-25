@@ -1,0 +1,7 @@
+id = "word-stats"
+name = "Word stats"
+version = "0.1.0"
+api = "0.1"
+description = "Counts words in the active note and the whole vault."
+author = "BrainForge"
+permissions = ["vault-read", "vault-write"]

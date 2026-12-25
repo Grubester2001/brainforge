@@ -23,10 +23,18 @@ fn main() -> Result<()> {
             .with_icon(app::window_icon()?),
         ..Default::default()
     };
+    // `--safe-mode` starts with every plugin off, without changing the settings.
+    let safe_mode = std::env::args()
+        .skip(1)
+        .any(|argument| argument == "--safe-mode");
     eframe::run_native(
         APP_NAME,
         options,
-        Box::new(|creation_context| Ok(Box::new(BrainForgeApp::new(creation_context)))),
+        Box::new(move |creation_context| {
+            Ok(Box::new(
+                BrainForgeApp::new(creation_context).with_forced_safe_mode(safe_mode),
+            ))
+        }),
     )
     .map_err(|error| anyhow!("the window could not be run: {error}"))
 }

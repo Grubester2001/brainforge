@@ -1,0 +1,192 @@
+/// The BrainForge plugin API.
+///
+/// A plugin is a WebAssembly component built for the `plugin` world. The app calls the
+/// functions the plugin exports (`guest`), and the plugin calls back into the app
+/// through `host`. Every vault function checks the permissions the plugin's manifest
+/// asks for and the user granted.
+package brainforge:plugin@0.1.0;
+
+interface types {
+    /// A command shown in the command palette.
+    record command {
+        /// Unique within the plugin, e.g. `count-words`.
+        id: string,
+        /// Name shown in the palette.
+        name: string,
+    }
+
+    /// A view the plugin adds to the right sidebar.
+    record view {
+        /// Unique within the plugin.
+        id: string,
+        /// Tab title.
+        name: string,
+    }
+
+    /// What the plugin adds to the app, returned by `activate`.
+    record registration {
+        commands: list<command>,
+        views: list<view>,
+        /// Languages of fenced code blocks the plugin draws in the reading view.
+        code-block-languages: list<string>,
+        /// True if the plugin has a settings page (drawn with `render-view("settings")`).
+        has-settings: bool,
+    }
+
+    /// A clickable control in a view.
+    record button {
+        /// Passed back in an `action`.
+        id: string,
+        label: string,
+    }
+
+    /// An on/off switch in a view.
+    record toggle {
+        id: string,
+        label: string,
+        value: bool,
+    }
+
+    /// A one-line text field in a view; changes are sent when the field is left.
+    record text-input {
+        id: string,
+        label: string,
+        value: string,
+    }
+
+    /// A link to a note in the vault.
+    record note-link {
+        /// Text shown.
+        label: string,
+        /// Vault path of the note to open.
+        path: string,
+    }
+
+    /// One piece of a view, drawn by the app in its own style.
+    variant element {
+        heading(string),
+        text(string),
+        /// Smaller, dimmed text.
+        note(string),
+        separator,
+        button(button),
+        toggle(toggle),
+        text-input(text-input),
+        note-link(note-link),
+    }
+
+    /// The user used a control in a view.
+    record action {
+        /// View the control is in (`settings` for the settings page).
+        view: string,
+        /// Control id.
+        element: string,
+        /// New value of a toggle (`true` or `false`) or text field.
+        value: option<string>,
+    }
+
+    /// Something that happened in the app.
+    variant event {
+        /// A note became the one in the active tab.
+        file-opened(string),
+        /// A file was created, changed or deleted, by BrainForge or another program.
+        file-changed(string),
+        /// The vault finished loading.
+        vault-ready,
+    }
+
+    /// Parsed metadata of a note, from the app's metadata cache.
+    record note-info {
+        path: string,
+        /// Tags without `#`, from the text and the frontmatter.
+        tags: list<string>,
+        /// Targets of links, as written.
+        links: list<string>,
+        /// Frontmatter properties as JSON (`{}` without frontmatter).
+        frontmatter: string,
+        /// Words in the note body.
+        words: u32,
+    }
+
+    /// Why a vault function failed.
+    variant error {
+        /// The plugin does not have the permission this function needs.
+        permission-denied,
+        /// The path is not a valid vault path (absolute, `..`, hidden).
+        invalid-path,
+        not-found,
+        /// Another file system error, with its message.
+        io(string),
+    }
+
+    /// Importance of a log message.
+    enum level {
+        debug,
+        info,
+        warn,
+        error,
+    }
+}
+
+/// Functions the app provides to plugins.
+interface host {
+    use types.{error, level, note-info};
+
+    /// Write to the app's log file.
+    log: func(level: level, message: string);
+
+    /// Show a short message to the user.
+    notify: func(message: string);
+
+    /// Set the plugin's text in the status bar (empty to remove it).
+    set-status: func(text: string);
+
+    /// Vault path of the note in the active tab.
+    active-file: func() -> option<string>;
+
+    /// Paths of every file in the vault. Needs `vault-read`.
+    list-files: func() -> result<list<string>, error>;
+
+    /// Text of a file. Needs `vault-read`.
+    read-file: func(path: string) -> result<string, error>;
+
+    /// Parsed metadata of a note. Needs `vault-read`.
+    get-note-info: func(path: string) -> result<note-info, error>;
+
+    /// Replace or create a file. Needs `vault-write`.
+    write-file: func(path: string, contents: string) -> result<_, error>;
+
+    /// A value the plugin saved earlier.
+    get-setting: func(key: string) -> option<string>;
+
+    /// Save a value for the plugin (kept in its folder as `data.json`).
+    set-setting: func(key: string, value: string);
+}
+
+/// Functions a plugin provides to the app.
+interface guest {
+    use types.{action, element, event, registration};
+
+    /// Called once after loading; returns what the plugin adds.
+    activate: func() -> registration;
+
+    /// Run one of the plugin's commands.
+    run-command: func(id: string) -> result<_, string>;
+
+    /// The contents of a view (or of the settings page, id `settings`).
+    render-view: func(id: string) -> list<element>;
+
+    /// The user used a control in a view.
+    on-action: func(action: action);
+
+    /// Something happened in the app.
+    on-event: func(event: event);
+
+    /// Draw a fenced code block of one of the registered languages.
+    render-code-block: func(language: string, source: string) -> list<element>;
+}
+
+world plugin {
+    import host;
+    export guest;
+}

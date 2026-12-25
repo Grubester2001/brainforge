@@ -39,6 +39,8 @@ pub struct AppConfig {
     hotkeys: BTreeMap<String, Vec<String>>,
     /// Text size and line layout of notes.
     layout: NoteLayout,
+    /// Keep every plugin off.
+    safe_mode: bool,
 }
 
 impl Default for AppConfig {
@@ -53,6 +55,7 @@ impl Default for AppConfig {
             reopen_last_vault: true,
             hotkeys: BTreeMap::new(),
             layout: NoteLayout::default(),
+            safe_mode: false,
         }
     }
 }
@@ -199,6 +202,16 @@ impl AppConfig {
         self.recent_vaults.retain(|known| known != vault);
     }
 
+    /// True if every plugin is kept off.
+    pub fn safe_mode(&self) -> bool {
+        self.safe_mode
+    }
+
+    /// Keep every plugin off, or let enabled plugins run.
+    pub fn set_safe_mode(&mut self, safe_mode: bool) {
+        self.safe_mode = safe_mode;
+    }
+
     /// True if the last vault opens automatically at startup.
     pub fn reopen_last_vault(&self) -> bool {
         self.reopen_last_vault
@@ -248,6 +261,7 @@ mod tests {
         config.set_theme(ThemeChoice::Gray);
         config.set_zoom(1.25);
         config.set_custom_theme("forest".to_owned());
+        config.set_safe_mode(true);
         config.set_language(Some("de".to_owned()));
         config.set_fonts(FontChoice {
             text: Some("Georgia".to_owned()),

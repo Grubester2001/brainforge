@@ -1,0 +1,7 @@
+id = "sandbox-probe"
+name = "Sandbox probe"
+version = "0.1.0"
+api = "0.1"
+description = "Tries things the sandbox must refuse; used by the tests."
+author = "BrainForge"
+permissions = ["vault-read"]

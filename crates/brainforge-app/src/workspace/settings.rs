@@ -180,6 +180,9 @@ impl Workspace {
             match self.vault.set_settings(changed) {
                 Ok(()) => {
                     self.invalidate(true);
+                    self.plugins
+                        .get_mut()
+                        .set_access(super::plugin_access(&self.vault, &self.root));
                     draft = FilesDraft::of(self.vault.settings());
                 }
                 Err(error) => self.error = Some(format!("Cannot save vault settings: {error}")),

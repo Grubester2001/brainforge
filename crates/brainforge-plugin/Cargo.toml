@@ -12,3 +12,33 @@ publish = false
 workspace = true
 
 [dependencies]
+# Vault paths and file access for the vault functions plugins call.
+brainforge-core = { path = "../brainforge-core" }
+# Note metadata (tags, links, frontmatter) for `note-info`.
+brainforge-markdown = { path = "../brainforge-markdown" }
+# Manifest versions and API compatibility.
+semver = { version = "1.0.28", features = ["serde"] }
+serde = { version = "1.0.230", features = ["derive"] }
+# Plugin data files and frontmatter as JSON.
+serde_json = "1.0.157"
+serde_yaml_ng = "0.10.0"
+# Error types.
+thiserror = "2.0.21"
+# Plugin manifests (`plugin.toml`).
+toml = "1.2.3"
+tracing = "0.1.44"
+# WebAssembly component runtime with fuel and memory limits.
+wasmtime = { version = "52.0.1", default-features = false, features = ["component-model", "cranelift", "parallel-compilation", "runtime", "std"] }
+# WASI for plugins, configured with no files, network, environment or arguments.
+wasmtime-wasi = { version = "52.0.1", default-features = false, features = ["p2"] }
+
+[dev-dependencies]
+# Benchmarks (`cargo bench`).
+criterion = "0.8.2"
+# Builds and installs the example plugins.
+brainforge-testkit = { path = "../brainforge-testkit" }
+tempfile = "3.27.0"
+
+[[bench]]
+name = "calls"
+harness = false

@@ -5,10 +5,11 @@
 //! - A sidebar view shows the active note's words, its tags and the longest notes.
 //! - `wordcount` code blocks are drawn as the number of words they contain.
 //! - A settings page switches the status bar count on and off.
+//! - `{{words}}` in a note shows as the note's word count in the reading view.
 
 use brainforge_plugin_sdk::{
-    Action, Button, Command, Element, Event, Guest, NoteInfo, NoteLink, Registration, TextInput,
-    Toggle, View, host,
+    Action, Button, Command, Element, Event, Guest, NoteInfo, NoteLink, Registration, Replacement,
+    TextInput, Toggle, View, host,
 };
 
 /// Settings key: show the active note's word count in the status bar.
@@ -17,6 +18,8 @@ const SHOW_STATUS: &str = "show-status";
 const REPORT_PATH: &str = "report-path";
 /// Report path used until the user picks another.
 const DEFAULT_REPORT: &str = "Word report.md";
+/// Placeholder replaced by the note's word count in the reading view.
+const WORDS_PLACEHOLDER: &str = "{{words}}";
 /// Notes listed as the longest.
 const LONGEST: usize = 3;
 
@@ -122,6 +125,7 @@ impl Guest for WordStats {
             }],
             code_block_languages: vec!["wordcount".into()],
             has_settings: true,
+            markdown_processor: true,
         }
     }
 
@@ -182,6 +186,28 @@ impl Guest for WordStats {
             "{} words",
             source.split_whitespace().count()
         ))]
+    }
+
+    fn process_markdown(path: String, source: String) -> Vec<Replacement> {
+        // Skip the host call when the note has no placeholder.
+        if !source.contains(WORDS_PLACEHOLDER) {
+            return Vec::new();
+        }
+        let Ok(info) = host::get_note_info(&path) else {
+            return Vec::new();
+        };
+        let count = info.words.to_string();
+        source
+            .match_indices(WORDS_PLACEHOLDER)
+            .filter_map(|(start, matched)| {
+                Some(Replacement {
+                    // Notes over 4 GiB are not rewritten.
+                    start: u32::try_from(start).ok()?,
+                    end: u32::try_from(start + matched.len()).ok()?,
+                    text: count.clone(),
+                })
+            })
+            .collect()
     }
 }
 

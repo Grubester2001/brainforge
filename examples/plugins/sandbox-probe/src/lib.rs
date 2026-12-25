@@ -4,7 +4,9 @@
 //! got through otherwise. `spin` and `hog` never finish on their own: the host must
 //! stop them.
 
-use brainforge_plugin_sdk::{Action, Command, Element, Event, Guest, Registration, host};
+use brainforge_plugin_sdk::{
+    Action, Command, Element, Event, Guest, Registration, Replacement, host,
+};
 
 struct Probe;
 
@@ -27,6 +29,7 @@ impl Guest for Probe {
             views: Vec::new(),
             code_block_languages: Vec::new(),
             has_settings: false,
+            markdown_processor: false,
         }
     }
 
@@ -78,6 +81,10 @@ impl Guest for Probe {
     fn on_event(_event: Event) {}
 
     fn render_code_block(_language: String, _source: String) -> Vec<Element> {
+        Vec::new()
+    }
+
+    fn process_markdown(_path: String, _source: String) -> Vec<Replacement> {
         Vec::new()
     }
 }

@@ -383,12 +383,22 @@ impl BrainForgeApp {
                 "Started with --safe-mode: plugins stay off until the next start.",
             ));
         }
+        let registry = crate::plugin_ui::text_input(
+            ui,
+            "plugin-registry",
+            t("Community plugin list"),
+            self.config.plugin_registry(),
+        );
+        if let Some(url) = &registry {
+            self.config.set_plugin_registry(url);
+        }
+        let changed = changed || registry.is_some();
         ui.add_space(6.0);
         let Some(workspace) = &mut self.workspace else {
             ui.weak(t("Open a vault to manage its plugins."));
             return changed;
         };
-        match workspace.plugin_settings_ui(ui) {
+        match workspace.plugin_settings_ui(ui, self.config.plugin_registry()) {
             Some(PluginPageRequest::Install) => {
                 if let Some(folder) = self.services.dialog.pick_folder(t("Install plugin")) {
                     workspace.install_plugin(&folder);

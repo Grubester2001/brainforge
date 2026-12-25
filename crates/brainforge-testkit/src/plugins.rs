@@ -2,7 +2,8 @@
 //!
 //! The first call builds every example for `wasm32-wasip2` (into
 //! `target/plugin-examples`); later calls reuse that build. Building needs the target:
-//! `rustup target add wasm32-wasip2`.
+//! `rustup target add wasm32-wasip2`. Examples in other languages ship their built
+//! `plugin.wasm` and are copied as they are.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -52,8 +53,8 @@ fn built_examples() -> &'static Path {
     })
 }
 
-/// Copy the example plugin `name` (its `plugin.toml` and built component, as
-/// `plugin.wasm`) into `<plugins>/<name>/`.
+/// Copy the example plugin `name` (its `plugin.toml` and component, as `plugin.wasm`)
+/// into `<plugins>/<name>/`, building the Rust examples first if needed.
 ///
 /// # Arguments
 ///
@@ -68,16 +69,20 @@ fn built_examples() -> &'static Path {
 ///
 /// Panics if the examples cannot be built or the files cannot be copied.
 pub fn install_example(name: &str, plugins: &Path) -> PathBuf {
-    let wasm = built_examples().join(format!("{}.wasm", name.replace('-', "_")));
+    let example = repository_root()
+        .join("examples")
+        .join("plugins")
+        .join(name);
+    let prebuilt = example.join("plugin.wasm");
+    let wasm = if prebuilt.is_file() {
+        prebuilt
+    } else {
+        built_examples().join(format!("{}.wasm", name.replace('-', "_")))
+    };
     let folder = plugins.join(name);
     let copy = || -> std::io::Result<()> {
         fs::create_dir_all(&folder)?;
-        let manifest = repository_root()
-            .join("examples")
-            .join("plugins")
-            .join(name)
-            .join("plugin.toml");
-        fs::copy(manifest, folder.join("plugin.toml"))?;
+        fs::copy(example.join("plugin.toml"), folder.join("plugin.toml"))?;
         fs::copy(&wasm, folder.join("plugin.wasm"))?;
         Ok(())
     };

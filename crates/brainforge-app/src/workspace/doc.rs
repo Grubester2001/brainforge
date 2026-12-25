@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context as _, Result};
 use brainforge_core::{Vault, VaultFs, VaultPath};
 use brainforge_markdown::{Document, parse_document};
+use brainforge_plugin::api::Replacement;
 
 use super::util::{atx_heading, count_text, text_hash, unique_path};
 use crate::editor::buffer::{After, Edit, EditBuffer, EditKind};
@@ -14,6 +15,53 @@ use crate::editor::preview::{BlockContext, LineKind};
 const AUTOSAVE_IDLE: Duration = Duration::from_secs(2);
 /// Longest a note stays unsaved while typing continues.
 const AUTOSAVE_MAX: Duration = Duration::from_secs(10);
+
+/// The reading view's text and parsed document, cached by buffer revision and plugin
+/// generation.
+#[derive(Debug)]
+struct Rendered {
+    revision: u64,
+    /// Plugin generation of the rewrites applied; `None` if nothing rewrites notes.
+    generation: Option<u64>,
+    /// The note's text with plugin rewrites applied.
+    text: String,
+    document: Document,
+    /// The rewritten ranges, in order.
+    shifts: Vec<Shift>,
+}
+
+/// One rewritten range: where it sits in the shown text and where it ended in the note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Shift {
+    shown_start: usize,
+    shown_end: usize,
+    source_end: usize,
+}
+
+/// Apply replacements (already checked to be ordered and on char boundaries) to `source`.
+fn apply_replacements(source: &str, replacements: &[Replacement]) -> (String, Vec<Shift>) {
+    let added: usize = replacements
+        .iter()
+        .map(|replacement| replacement.text.len())
+        .sum();
+    let mut text = String::with_capacity(source.len() + added);
+    let mut shifts = Vec::with_capacity(replacements.len());
+    let mut copied = 0;
+    for replacement in replacements {
+        let (start, end) = (replacement.start as usize, replacement.end as usize);
+        text.push_str(&source[copied..start]);
+        let shown_start = text.len();
+        text.push_str(&replacement.text);
+        shifts.push(Shift {
+            shown_start,
+            shown_end: text.len(),
+            source_end: end,
+        });
+        copied = end;
+    }
+    text.push_str(&source[copied..]);
+    (text, shifts)
+}
 
 /// A heading in a note's outline.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,7 +98,7 @@ pub struct NoteDoc {
     pub conflict: bool,
     /// The file was deleted on disk.
     pub deleted: bool,
-    rendered: Option<(u64, String, Document)>,
+    rendered: Option<Rendered>,
     outline: Option<(u64, Vec<OutlineEntry>)>,
     counts: Option<(u64, TextCounts)>,
 }
@@ -215,23 +263,68 @@ impl NoteDoc {
         self.mark_saved(text_hash(text));
     }
 
-    /// The text and its parsed document for the reading view (cached by revision).
-    pub fn rendered(&mut self) -> (&str, &Document) {
+    /// The text and its parsed document for the reading view, with plugin rewrites
+    /// applied (cached by revision and plugin generation).
+    ///
+    /// # Arguments
+    ///
+    /// * `generation` - [`super::PluginManager::markdown_generation`]
+    /// * `rewrite` - Gives the replacements for the note's text; only called when
+    ///   `generation` is set and the cache is out of date
+    ///
+    /// # Returns
+    ///
+    /// The shown text and its document.
+    pub fn rendered(
+        &mut self,
+        generation: Option<u64>,
+        rewrite: impl FnOnce(&str) -> Vec<Replacement>,
+    ) -> (&str, &Document) {
         let revision = self.buffer.revision();
-        if self
-            .rendered
-            .as_ref()
-            .is_none_or(|(seen, ..)| *seen != revision)
-        {
-            let text = self.buffer.text();
+        if self.rendered.as_ref().is_none_or(|rendered| {
+            rendered.revision != revision || rendered.generation != generation
+        }) {
+            let source = self.buffer.text();
+            let replacements = match generation {
+                Some(_) => rewrite(&source),
+                None => Vec::new(),
+            };
+            let (text, shifts) = if replacements.is_empty() {
+                (source, Vec::new())
+            } else {
+                apply_replacements(&source, &replacements)
+            };
             let document = parse_document(&text);
-            self.rendered = Some((revision, text, document));
+            self.rendered = Some(Rendered {
+                revision,
+                generation,
+                text,
+                document,
+                shifts,
+            });
         }
-        let (_, text, document) = self
+        let rendered = self
             .rendered
             .as_ref()
             .expect("rendered was filled just above");
-        (text, document)
+        (&rendered.text, &rendered.document)
+    }
+
+    /// The note's byte for byte `shown` of the text last returned by
+    /// [`NoteDoc::rendered`]; `None` inside text a plugin put there.
+    pub fn source_byte(&self, shown: usize) -> Option<usize> {
+        let Some(rendered) = &self.rendered else {
+            return Some(shown);
+        };
+        // Binary search for the last rewrite starting at or before `shown`.
+        let after = rendered
+            .shifts
+            .partition_point(|shift| shift.shown_start <= shown);
+        match after.checked_sub(1).map(|index| rendered.shifts[index]) {
+            None => Some(shown),
+            Some(shift) if shown < shift.shown_end => None,
+            Some(shift) => Some(shown - shift.shown_end + shift.source_end),
+        }
     }
 
     /// Flip the task box whose inner char is at byte `byte` of the text.
@@ -313,6 +406,39 @@ mod tests {
         fs::write(folder.path().join("a.md"), text).unwrap();
         let vault = Vault::open(folder.path(), None).unwrap();
         (folder, vault, VaultPath::new("a.md").unwrap())
+    }
+
+    fn replacement(start: u32, end: u32, text: &str) -> Replacement {
+        Replacement {
+            start,
+            end,
+            text: text.to_owned(),
+        }
+    }
+
+    #[test]
+    fn plugin_rewrites_are_shown_and_map_back_to_the_note() {
+        let mut doc = NoteDoc::new("a {{w}} - [ ] b");
+        let mut calls = 0;
+
+        let (text, _) = doc.rendered(Some(1), |source| {
+            calls += 1;
+            assert_eq!(source, "a {{w}} - [ ] b");
+            vec![replacement(2, 7, "12345678"), replacement(15, 15, "!")]
+        });
+        assert_eq!(text, "a 12345678 - [ ] b!");
+        // The same generation and revision reuse the cached text.
+        doc.rendered(Some(1), |_| unreachable!("cached"));
+        assert_eq!(calls, 1);
+
+        assert_eq!(doc.source_byte(0), Some(0));
+        assert_eq!(doc.source_byte(5), None);
+        assert_eq!(doc.source_byte(14), Some(11));
+        assert_eq!(doc.source_byte(18), None);
+
+        let (text, _) = doc.rendered(None, |_| unreachable!("no processors"));
+        assert_eq!(text, "a {{w}} - [ ] b");
+        assert_eq!(doc.source_byte(11), Some(11));
     }
 
     #[test]

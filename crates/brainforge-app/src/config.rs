@@ -18,6 +18,10 @@ use crate::theme::ThemeChoice;
 /// Most vaults kept in the recent list.
 const MAX_RECENT_VAULTS: usize = 10;
 
+/// The community plugin list: an index file in a public Git repository.
+pub const DEFAULT_PLUGIN_REGISTRY: &str =
+    "https://raw.githubusercontent.com/Grubester2001/brainforge-plugins/main/plugins.toml";
+
 /// Settings that belong to the app rather than to a vault.
 ///
 /// `#[serde(default)]` fills fields missing from an older file with their defaults,
@@ -41,6 +45,8 @@ pub struct AppConfig {
     layout: NoteLayout,
     /// Keep every plugin off.
     safe_mode: bool,
+    /// Address of the community plugin list, if not [`DEFAULT_PLUGIN_REGISTRY`].
+    plugin_registry: Option<String>,
 }
 
 impl Default for AppConfig {
@@ -56,6 +62,7 @@ impl Default for AppConfig {
             hotkeys: BTreeMap::new(),
             layout: NoteLayout::default(),
             safe_mode: false,
+            plugin_registry: None,
         }
     }
 }
@@ -212,6 +219,21 @@ impl AppConfig {
         self.safe_mode = safe_mode;
     }
 
+    /// Address of the community plugin list.
+    pub fn plugin_registry(&self) -> &str {
+        self.plugin_registry
+            .as_deref()
+            .unwrap_or(DEFAULT_PLUGIN_REGISTRY)
+    }
+
+    /// Use another community plugin list; an empty address or the default one goes
+    /// back to the default.
+    pub fn set_plugin_registry(&mut self, url: &str) {
+        let url = url.trim();
+        self.plugin_registry =
+            (!url.is_empty() && url != DEFAULT_PLUGIN_REGISTRY).then(|| url.to_owned());
+    }
+
     /// True if the last vault opens automatically at startup.
     pub fn reopen_last_vault(&self) -> bool {
         self.reopen_last_vault
@@ -252,6 +274,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_plugin_registry_falls_back_to_the_default() {
+        let mut config = AppConfig::default();
+        assert_eq!(config.plugin_registry(), DEFAULT_PLUGIN_REGISTRY);
+
+        config.set_plugin_registry("https://example.test/plugins.toml");
+        assert_eq!(
+            config.plugin_registry(),
+            "https://example.test/plugins.toml"
+        );
+
+        config.set_plugin_registry("  ");
+        assert_eq!(config.plugin_registry(), DEFAULT_PLUGIN_REGISTRY);
+        config.set_plugin_registry(DEFAULT_PLUGIN_REGISTRY);
+        assert_eq!(config, AppConfig::default());
+    }
+
+    #[test]
     fn missing_file_gives_defaults_and_save_round_trips() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("nested").join("settings.toml");
@@ -262,6 +301,7 @@ mod tests {
         config.set_zoom(1.25);
         config.set_custom_theme("forest".to_owned());
         config.set_safe_mode(true);
+        config.set_plugin_registry(" https://example.test/plugins.toml ");
         config.set_language(Some("de".to_owned()));
         config.set_fonts(FontChoice {
             text: Some("Georgia".to_owned()),

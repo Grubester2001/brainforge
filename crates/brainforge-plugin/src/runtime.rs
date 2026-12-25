@@ -8,7 +8,7 @@ use semver::Version;
 use wasmtime::component::{Component, HasSelf, Linker};
 use wasmtime::{Config, Engine, Store, StoreLimitsBuilder, Trap};
 
-use crate::api::{Action, Element, Event, Registration};
+use crate::api::{Action, Element, Event, Registration, Replacement};
 use crate::host::bindings::exports::brainforge::plugin::guest::Guest;
 use crate::host::{HostState, bindings};
 use crate::{Effect, Manifest, Permission, PluginError, VaultAccess};
@@ -131,6 +131,31 @@ fn describe(error: &wasmtime::Error) -> String {
         Some(Trap::AllocationTooLarge) => "it used too much memory".to_owned(),
         _ => format!("{error:#}"),
     }
+}
+
+/// Check that replacements are in order, do not overlap and cut `source` on char boundaries.
+fn check_replacements(replacements: &[Replacement], source: &str) -> Result<(), PluginError> {
+    // `fold` threads the end of the previous replacement through the loop, like a running
+    // variable in a Python `for`; `try_fold` stops at the first `Err`.
+    replacements
+        .iter()
+        .try_fold(0, |previous_end, replacement| {
+            // `as usize` widens the WIT `u32`; it never truncates on 32- or 64-bit targets.
+            let (start, end) = (replacement.start as usize, replacement.end as usize);
+            if start < previous_end || end < start {
+                return Err(PluginError::InvalidOutput(format!(
+                    "replacement {start}..{end} is out of order"
+                )));
+            }
+            // `is_char_boundary` is also false past the end of the text.
+            if !source.is_char_boundary(start) || !source.is_char_boundary(end) {
+                return Err(PluginError::InvalidOutput(format!(
+                    "replacement {start}..{end} does not fit the note"
+                )));
+            }
+            Ok(end)
+        })?;
+    Ok(())
 }
 
 /// Settings saved by the plugin earlier; none if the file is missing or invalid.
@@ -256,6 +281,33 @@ impl Plugin {
         self.call(|guest, store| guest.call_render_code_block(store, language, source))
     }
 
+    /// The plugin's rewrites of a note for the reading view.
+    ///
+    /// # Arguments
+    ///
+    /// * `path` - The note's vault path
+    /// * `source` - The note's Markdown
+    ///
+    /// # Returns
+    ///
+    /// Replacements in increasing, non-overlapping order, each on char boundaries of
+    /// `source`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PluginError::Crashed`] if the plugin stopped, or
+    /// [`PluginError::InvalidOutput`] if a replacement breaks those rules.
+    pub fn process_markdown(
+        &mut self,
+        path: &str,
+        source: &str,
+    ) -> Result<Vec<Replacement>, PluginError> {
+        let replacements =
+            self.call(|guest, store| guest.call_process_markdown(store, path, source))?;
+        check_replacements(&replacements, source)?;
+        Ok(replacements)
+    }
+
     /// Call into the plugin with a fresh fuel budget; a failure stops the plugin.
     fn call<R>(
         &mut self,
@@ -290,5 +342,29 @@ impl Plugin {
         if let Err(error) = written {
             tracing::warn!(file = %path.display(), %error, "cannot save plugin settings");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn replacement(start: u32, end: u32) -> Replacement {
+        Replacement {
+            start,
+            end,
+            text: String::new(),
+        }
+    }
+
+    #[test]
+    fn replacements_must_be_ordered_and_fit_the_note() {
+        let source = "a\u{e9}bc";
+        assert!(check_replacements(&[replacement(0, 1), replacement(3, 5)], source).is_ok());
+        assert!(check_replacements(&[replacement(5, 5)], source).is_ok());
+        assert!(check_replacements(&[replacement(3, 4), replacement(0, 1)], source).is_err());
+        assert!(check_replacements(&[replacement(2, 1)], source).is_err());
+        assert!(check_replacements(&[replacement(0, 2)], source).is_err());
+        assert!(check_replacements(&[replacement(4, 6)], source).is_err());
     }
 }

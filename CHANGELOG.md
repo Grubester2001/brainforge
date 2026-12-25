@@ -8,6 +8,19 @@ All notable changes to BrainForge are recorded here. The format follows
 
 ### Added
 
+- Plugin system, part two (Phase 9b):
+  - Markdown processors: a plugin can rewrite a note for the reading view by returning
+    byte ranges to replace (`process-markdown`). The note itself never changes, and task
+    boxes still toggle the right line. `word-stats` shows `{{words}}` as the note's word
+    count.
+  - Community plugins on Settings > Plugins: the list comes from an index file in a Git
+    repository (the address is a setting). Plugins install or update from it after their
+    `plugin.toml` and SHA-256 are checked, and arrive switched off. Downloads use HTTPS
+    only, with size limits and a timeout.
+  - `note-count`, an example plugin written in C (wit-bindgen and wasi-sdk). It adds a
+    command and a sidebar view, and the sandbox refuses its write because it only asks
+    for `vault-read`.
+
 - Plugin system, part one (Phase 9a):
   - Plugin API in WIT (`crates/brainforge-plugin/wit/brainforge.wit`). The app calls a
     plugin's commands, views, actions, events and code block drawing; plugins call back
@@ -205,3 +218,9 @@ All notable changes to BrainForge are recorded here. The format follows
 - GitHub Actions CI: format, clippy, tests, docs and benchmark build on Windows x86-64,
   Linux x86-64 and Linux ARM64.
 - Dual MIT / Apache-2.0 license.
+
+### Fixed
+
+- Plugin views and code blocks were redrawn every frame when more than one was on
+  screen, because drawing one cleared the others from the cache. Only commands,
+  control changes and events now clear it.

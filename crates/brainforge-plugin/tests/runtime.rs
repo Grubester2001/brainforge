@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use brainforge_core::OsFs;
-use brainforge_plugin::api::{Action, Element, Event};
+use brainforge_plugin::api::{Action, Element, Event, Replacement};
 use brainforge_plugin::{
     Effect, MANIFEST_FILE, Permission, Plugin, PluginError, PluginRuntime, VaultAccess,
 };
@@ -66,6 +66,7 @@ fn word_stats_registers_commands_views_and_code_blocks() {
     assert_eq!(registration.views[0].id, "stats");
     assert_eq!(registration.code_block_languages, ["wordcount"]);
     assert!(registration.has_settings);
+    assert!(registration.markdown_processor);
     assert_eq!(plugin.manifest().id, "word-stats");
 }
 
@@ -121,6 +122,57 @@ fn views_settings_events_and_code_blocks_work() {
     );
     let data = fs::read_to_string(folder.path().join("plugins/word-stats/data.json")).unwrap();
     assert!(data.contains("\"show-status\": \"false\""), "{data}");
+}
+
+#[test]
+fn markdown_processors_rewrite_placeholders() {
+    let folder = vault();
+    let mut plugin = load("word-stats", folder.path(), &[Permission::VaultRead]);
+
+    let rewritten = plugin
+        .process_markdown("Short.md", "x {{words}} y {{words}}")
+        .unwrap();
+    let untouched = plugin.process_markdown("Short.md", "plain").unwrap();
+
+    let count = |start, end| Replacement {
+        start,
+        end,
+        text: "2".into(),
+    };
+    assert_eq!(rewritten, [count(2, 11), count(14, 23)]);
+    assert!(untouched.is_empty());
+}
+
+#[test]
+fn a_plugin_written_in_c_adds_a_command_and_a_view_within_its_permissions() {
+    let folder = vault();
+    // Granting everything does not add vault-write, which the manifest does not ask for.
+    let mut plugin = load("note-count", folder.path(), &Permission::ALL);
+    plugin.set_active_file(Some("Short.md"));
+
+    let registration = plugin.registration().clone();
+    plugin.run_command("count").unwrap();
+    let view = plugin.render_view("active").unwrap();
+    let refused = plugin.run_command("try-write").unwrap_err();
+
+    assert_eq!(registration.commands[0].name, "Note count: Count notes");
+    assert_eq!(registration.views[0].name, "Note count");
+    assert_eq!(
+        plugin.take_effects(),
+        [Effect::Notify("2 notes in the vault".into())]
+    );
+    assert_eq!(
+        view,
+        [
+            Element::Heading("Hello from C".into()),
+            Element::Text("Short.md".into())
+        ]
+    );
+    assert!(
+        matches!(&refused, PluginError::Command(message) if message.contains("vault-write")),
+        "{refused}"
+    );
+    assert!(!folder.path().join("vault/From C.md").exists());
 }
 
 #[test]

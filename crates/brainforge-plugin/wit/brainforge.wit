@@ -31,6 +31,18 @@ interface types {
         code-block-languages: list<string>,
         /// True if the plugin has a settings page (drawn with `render-view("settings")`).
         has-settings: bool,
+        /// True if the plugin rewrites notes in the reading view (`process-markdown`).
+        markdown-processor: bool,
+    }
+
+    /// Replace bytes `start..end` of a note's Markdown with `text` before it is shown.
+    record replacement {
+        /// Byte offset where the replaced range starts; must be a char boundary.
+        start: u32,
+        /// Byte offset just past the replaced range; must be a char boundary.
+        end: u32,
+        /// Markdown shown instead.
+        text: string,
     }
 
     /// A clickable control in a view.
@@ -165,7 +177,7 @@ interface host {
 
 /// Functions a plugin provides to the app.
 interface guest {
-    use types.{action, element, event, registration};
+    use types.{action, element, event, registration, replacement};
 
     /// Called once after loading; returns what the plugin adds.
     activate: func() -> registration;
@@ -184,6 +196,10 @@ interface guest {
 
     /// Draw a fenced code block of one of the registered languages.
     render-code-block: func(language: string, source: string) -> list<element>;
+
+    /// Rewrite a note for the reading view: replacements in increasing, non-overlapping
+    /// order. The note itself is never changed. Only called if `markdown-processor` is set.
+    process-markdown: func(path: string, source: string) -> list<replacement>;
 }
 
 world plugin {

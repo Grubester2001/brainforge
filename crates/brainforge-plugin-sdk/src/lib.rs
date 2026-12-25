@@ -4,7 +4,9 @@
 //! for the `wasm32-wasip2` target, which produces a WebAssembly component:
 //!
 //! ```ignore
-//! use brainforge_plugin_sdk::{Action, Command, Element, Event, Guest, Registration, host};
+//! use brainforge_plugin_sdk::{
+//!     Action, Command, Element, Event, Guest, Registration, Replacement, host,
+//! };
 //!
 //! struct Hello;
 //!
@@ -15,6 +17,7 @@
 //!             views: Vec::new(),
 //!             code_block_languages: Vec::new(),
 //!             has_settings: false,
+//!             markdown_processor: false,
 //!         }
 //!     }
 //!
@@ -27,6 +30,7 @@
 //!     fn on_action(_action: Action) {}
 //!     fn on_event(_event: Event) {}
 //!     fn render_code_block(_language: String, _source: String) -> Vec<Element> { Vec::new() }
+//!     fn process_markdown(_path: String, _source: String) -> Vec<Replacement> { Vec::new() }
 //! }
 //!
 //! brainforge_plugin_sdk::export_plugin!(Hello with_types_in brainforge_plugin_sdk);
@@ -56,7 +60,7 @@ pub use bindings::guest::Guest;
 pub use bindings::host;
 pub use bindings::types::{
     Action, Button, Command, Element, Error, Event, Level, NoteInfo, NoteLink, Registration,
-    TextInput, Toggle, View,
+    Replacement, TextInput, Toggle, View,
 };
 
 #[doc(hidden)]

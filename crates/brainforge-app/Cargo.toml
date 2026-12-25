@@ -106,6 +106,8 @@ criterion = "0.8.2"
 egui_kittest = { version = "0.38.0", features = ["eframe"] }
 # Builds and installs the example plugins.
 brainforge-testkit = { path = "../brainforge-testkit" }
+# Checksums for the fake community plugin list.
+sha2 = "0.10.9"
 tempfile = "3.27.0"
 
 [build-dependencies]

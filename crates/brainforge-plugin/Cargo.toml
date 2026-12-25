@@ -22,11 +22,16 @@ serde = { version = "1.0.230", features = ["derive"] }
 # Plugin data files and frontmatter as JSON.
 serde_json = "1.0.157"
 serde_yaml_ng = "0.10.0"
+# Checksums of downloaded plugins (the version already used by other dependencies).
+sha2 = "0.10.9"
 # Error types.
 thiserror = "2.0.21"
 # Plugin manifests (`plugin.toml`).
 toml = "1.2.3"
 tracing = "0.1.44"
+# Blocking HTTPS client for the community registry (rustls with aws-lc-rs, which
+# builds without cmake or NASM on Windows, Linux x86-64 and ARM64).
+ureq = "3.6.0"
 # WebAssembly component runtime with fuel and memory limits.
 wasmtime = { version = "52.0.1", default-features = false, features = ["component-model", "cranelift", "parallel-compilation", "runtime", "std"] }
 # WASI for plugins, configured with no files, network, environment or arguments.

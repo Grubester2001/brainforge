@@ -39,6 +39,7 @@ fn harness_with(config: &Path) -> Harness<'static, BrainForgeApp> {
     let paths = AppPaths {
         config: Some(config.to_path_buf()),
         cache_dir: None,
+        crash_reports: None,
     };
     Harness::builder()
         .with_size(Vec2::new(1000.0, 700.0))

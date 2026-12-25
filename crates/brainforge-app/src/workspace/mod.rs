@@ -32,6 +32,7 @@ pub(crate) use self::util::write_vault_file;
 
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -262,6 +263,8 @@ pub struct Workspace {
     /// Installed plugins. A `RefCell` because the reading view, which only borrows
     /// the workspace, asks plugins to draw code blocks.
     plugins: RefCell<PluginManager>,
+    /// A summary of the unsaved notes last handed to the crash handler (`None`: none).
+    unsaved_signature: Option<u64>,
     /// The community plugin browser on the Plugins settings page.
     community: community::Community,
     /// A note export waiting for the app to ask where to save it.
@@ -279,6 +282,16 @@ impl std::fmt::Debug for Workspace {
             .field("root", &self.root)
             .field("docs", &self.docs.len())
             .finish_non_exhaustive()
+    }
+}
+
+/// `Drop` runs when a value goes away, like `__del__` in Python but at a guaranteed
+/// moment: a closed vault's notes are no longer saved on a crash.
+impl Drop for Workspace {
+    fn drop(&mut self) {
+        if self.unsaved_signature.is_some() {
+            crate::crash::track(None, Vec::new());
+        }
     }
 }
 
@@ -363,6 +376,7 @@ impl Workspace {
             converter: None,
             files_draft: None,
             plugins: RefCell::new(plugins),
+            unsaved_signature: None,
             community: community::Community::default(),
             export_request: None,
             recent: Vec::new(),
@@ -625,6 +639,28 @@ impl Workspace {
         true
     }
 
+    /// Hand the unsaved notes to the crash handler when they changed since last time.
+    fn track_unsaved(&mut self) {
+        let dirty = || self.docs.iter().filter(|(_, doc)| doc.is_dirty());
+        // Summing each note's hash gives the same summary in any iteration order.
+        let signature = dirty()
+            .map(|(path, doc)| {
+                let mut hasher = DefaultHasher::new();
+                (path, doc.buffer.revision()).hash(&mut hasher);
+                hasher.finish()
+            })
+            .reduce(u64::wrapping_add);
+        if signature == self.unsaved_signature {
+            return;
+        }
+        // Cloning a rope shares its text instead of copying it.
+        let notes = dirty()
+            .map(|(path, doc)| (path.clone(), doc.buffer.rope().clone()))
+            .collect();
+        crate::crash::track(self.recovery.as_ref().map(Recovery::store), notes);
+        self.unsaved_signature = signature;
+    }
+
     /// Draw the workspace: sidebars, status bar, panes, pop-out windows and popups.
     ///
     /// # Arguments
@@ -642,6 +678,7 @@ impl Workspace {
         }
         self.poll_watcher(&ctx);
         self.poll_plugins(&ctx);
+        self.track_unsaved();
         self.autosave();
         self.panels.poll();
         self.handle_drops(&ctx);

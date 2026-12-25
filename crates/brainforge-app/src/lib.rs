@@ -10,6 +10,7 @@ pub mod bases;
 pub mod canvas;
 pub mod commands;
 pub mod config;
+pub mod crash;
 pub mod diagrams;
 pub mod editor;
 pub mod fonts;

@@ -785,9 +785,9 @@ impl PluginManager {
         if let Some(index) = self.index(id) {
             self.installed.remove(index);
         }
-        fs::remove_dir_all(target)
+        retry_while_busy(|| fs::remove_dir_all(target))
             .with_context(|| format!("cannot remove the old version in {}", target.display()))?;
-        fs::rename(&staging, target)
+        retry_while_busy(|| fs::rename(&staging, target))
             .with_context(|| format!("cannot move the new version into {}", target.display()))?;
         Ok(())
     }
@@ -820,6 +820,22 @@ impl PluginManager {
         let text = toml::to_string_pretty(&self.switches)?;
         fs::write(&path, text).with_context(|| format!("cannot write {}", path.display()))
     }
+}
+
+/// Run a file operation again while it fails with "access denied", a few times over
+/// about a second. On Windows a just-deleted folder, or a file a virus scanner is
+/// reading, refuses renames for a moment; elsewhere the first try decides.
+fn retry_while_busy<T>(mut operation: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    const ATTEMPTS: u64 = 8;
+    for attempt in 1..ATTEMPTS {
+        match operation() {
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                std::thread::sleep(std::time::Duration::from_millis(25 * attempt));
+            }
+            result => return result,
+        }
+    }
+    operation()
 }
 
 /// Copy `source` and everything in it to `target` (which must not exist).
@@ -1121,6 +1137,28 @@ fn plugin_entry(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn busy_files_are_retried_and_other_errors_are_not() {
+        let mut calls = 0;
+        let result = retry_while_busy(|| {
+            calls += 1;
+            if calls < 3 {
+                Err(io::Error::from(io::ErrorKind::PermissionDenied))
+            } else {
+                Ok(calls)
+            }
+        });
+        assert_eq!(result.unwrap(), 3);
+
+        let mut calls = 0;
+        let result: io::Result<()> = retry_while_busy(|| {
+            calls += 1;
+            Err(io::Error::from(io::ErrorKind::NotFound))
+        });
+        assert!(result.is_err());
+        assert_eq!(calls, 1);
+    }
 
     fn replacement(start: u32, end: u32, text: &str) -> Replacement {
         Replacement {
